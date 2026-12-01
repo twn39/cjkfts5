@@ -359,6 +359,14 @@ enum CJKUnicode {
         }
         // 全角数字０–９
         if v >= 0xFF10 && v <= 0xFF19 { return true }
+        // 高频 CJK / 全角 / 通用标点快速排除，避免无谓的 Unicode.Scalar 属性查表
+        if (v >= 0x3000 && v <= 0x3004)
+            || (v >= 0x3008 && v <= 0x3020)
+            || (v >= 0x2000 && v <= 0x206F)
+            || (v >= 0xFF01 && v <= 0xFF0F)
+            || (v >= 0xFF1A && v <= 0xFF20) {
+            return false
+        }
         // 非 ASCII 且非常用 CJK 字符时，安全转换为 Scalar 检查 properties.isAlphabetic
         guard let s = Unicode.Scalar(v) else { return false }
         return s.properties.isAlphabetic

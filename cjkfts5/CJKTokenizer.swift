@@ -250,13 +250,12 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
 
                     // 发射当前位置 bigram（+ 可选 colocated unigram / 停用词晋升）
                     // bigram 被过滤时，即使 isQuery 也必须允许 unigram 晋升，保证 phrase 位置对齐
-                    let emitUni = (options.emitUnigrams && !isQuery)
-                        || (isBigramStopword(cp0: cp0, cp1: cp1) && options.emitUnigrams)
                     let rc = emitCJKPosition(
                         cp0: cp0, cp1: cp1,
                         orig0: orig0, orig1: orig1,
                         byteStart0: cjk0, byteStart1: cjk1, byteEnd: cjk2,
-                        emitColocatedUnigram: emitUni,
+                        emitColocatedUnigram: options.emitUnigrams && !isQuery,
+                        promoteOnStopword: options.emitUnigrams,
                         pText: pText,
                         callback: callback,
                         context: context
@@ -367,8 +366,10 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
         let wordLen = byteEnd - byteStart
         guard wordLen > 0 else { return SQLITE_OK }
 
-        // 路径 1：所有折叠选项均禁用 → 直传 pText 子指针，零分配、零拷贝
-        if !options.caseFolding && !options.widthFolding && !options.diacriticFolding {
+        // 路径 1：无需任何折叠（所有折叠均禁用，或纯 ASCII 且禁用大小写折叠）→ 直传 pText 子指针，零分配、零拷贝
+        let needsNoFolding = (!options.caseFolding && !options.widthFolding && !options.diacriticFolding)
+            || (isPureASCII && !options.caseFolding)
+        if needsNoFolding {
             if let stopwordSet, stopwordSet.contains(pText.advanced(by: byteStart), count: wordLen) {
                 return SQLITE_OK
             }
@@ -383,22 +384,7 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
         }
 
         if isPureASCII {
-            // 路径 2：纯 ASCII，直接扫描 pText 字节
-            if !options.caseFolding {
-                // 纯 ASCII 且无需大小写折叠时，无须任何宽度或变音符映射，直接传出
-                if let stopwordSet, stopwordSet.contains(pText.advanced(by: byteStart), count: wordLen) {
-                    return SQLITE_OK
-                }
-                return emitRaw(
-                    pText: pText,
-                    byteStart: byteStart,
-                    byteEnd: byteEnd,
-                    flags: 0,
-                    callback: callback,
-                    context: context
-                )
-            }
-
+            // 路径 2：纯 ASCII（已确定 caseFolding == true），直接扫描 pText 字节
             var hasUpper = false
             for i in byteStart..<byteEnd {
                 if UInt8(bitPattern: pText[i]) >= 0x41 && UInt8(bitPattern: pText[i]) <= 0x5A {
@@ -446,25 +432,23 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
         let byteSlice = UnsafeRawBufferPointer(start: rawStart, count: wordLen)
         let raw = String(decoding: byteSlice, as: UTF8.self)
 
-        let token = TokenNormalizer.normalizeWord(raw, options: options)
-
-        if let stopwordSet {
-            let isStop = token.utf8.withContiguousStorageIfAvailable { buf in
-                stopwordSet.contains(UnsafeBufferPointer(start: buf.baseAddress, count: buf.count))
-            } ?? false
-            if isStop {
+        var token = TokenNormalizer.normalizeWord(raw, options: options)
+        return token.withUTF8 { utf8Buf in
+            guard !utf8Buf.isEmpty, let basePtr = utf8Buf.baseAddress else {
                 return SQLITE_OK
             }
-        }
-
-        return token.withCString { cStr in
-            callback(
-                context, 0,
-                cStr,
-                CInt(token.utf8.count),
-                CInt(byteStart),
-                CInt(byteEnd)
-            )
+            if let stopwordSet, stopwordSet.contains(utf8Buf) {
+                return SQLITE_OK
+            }
+            return basePtr.withMemoryRebound(to: CChar.self, capacity: utf8Buf.count) { cStr in
+                callback(
+                    context, 0,
+                    cStr,
+                    CInt(utf8Buf.count),
+                    CInt(byteStart),
+                    CInt(byteEnd)
+                )
+            }
         }
     }
 
@@ -492,6 +476,22 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
         )
     }
 
+    /// 在栈上将两个 CJK 码点编码为 UTF-8 后传递给回调（零堆分配）
+    @inline(__always)
+    private func withEncodedBigramUTF8<R>(
+        cp0: UInt32,
+        cp1: UInt32,
+        _ body: (UnsafePointer<UInt8>, Int) -> R
+    ) -> R {
+        var buf = (UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0))
+        return withUnsafeMutablePointer(to: &buf) { ptr in
+            let rawPtr = UnsafeMutableRawPointer(ptr).assumingMemoryBound(to: UInt8.self)
+            let len0 = encodeUTF8(cp0, into: rawPtr)
+            let len1 = encodeUTF8(cp1, into: rawPtr.advanced(by: len0))
+            return body(UnsafePointer(rawPtr), len0 + len1)
+        }
+    }
+
     /// 将两个折叠后的 CJK 码点在栈上编码为 UTF-8 并发射（零堆分配）
     @inline(__always)
     private func emitFoldedBigram(
@@ -502,14 +502,10 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
         callback: FTS5TokenCallback,
         context: UnsafeMutableRawPointer?
     ) -> CInt {
-        var buf = (UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0))
-        return withUnsafeMutablePointer(to: &buf) { ptr in
-            let rawPtr = UnsafeMutableRawPointer(ptr).assumingMemoryBound(to: UInt8.self)
-            let len0 = encodeUTF8(cp0, into: rawPtr)
-            let len1 = encodeUTF8(cp1, into: rawPtr.advanced(by: len0))
-            let totalLen = len0 + len1
-            let cStr = UnsafeRawPointer(rawPtr).assumingMemoryBound(to: CChar.self)
-            return callback(context, 0, cStr, CInt(totalLen), CInt(byteStart), CInt(byteEnd))
+        return withEncodedBigramUTF8(cp0: cp0, cp1: cp1) { utf8Ptr, totalLen in
+            utf8Ptr.withMemoryRebound(to: CChar.self, capacity: totalLen) { cStr in
+                callback(context, 0, cStr, CInt(totalLen), CInt(byteStart), CInt(byteEnd))
+            }
         }
     }
 
@@ -527,8 +523,9 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
         return withUnsafeMutablePointer(to: &buf) { ptr in
             let rawPtr = UnsafeMutableRawPointer(ptr).assumingMemoryBound(to: UInt8.self)
             let totalLen = encodeUTF8(cp, into: rawPtr)
-            let cStr = UnsafeRawPointer(rawPtr).assumingMemoryBound(to: CChar.self)
-            return callback(context, flags, cStr, CInt(totalLen), CInt(byteStart), CInt(byteEnd))
+            return UnsafePointer(rawPtr).withMemoryRebound(to: CChar.self, capacity: totalLen) { cStr in
+                callback(context, flags, cStr, CInt(totalLen), CInt(byteStart), CInt(byteEnd))
+            }
         }
     }
 
@@ -575,12 +572,14 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
         byteStart1: Int,
         byteEnd: Int,
         emitColocatedUnigram: Bool,
+        promoteOnStopword: Bool,
         pText: UnsafePointer<CChar>,
         callback: FTS5TokenCallback,
         context: UnsafeMutableRawPointer?
     ) -> CInt {
         let bigramStop = isBigramStopword(cp0: cp0, cp1: cp1)
-        let unigramStop = emitColocatedUnigram ? isUnigramStopword(cp: cp0) : true
+        let tryUnigram = bigramStop ? promoteOnStopword : emitColocatedUnigram
+        let unigramStop = tryUnigram ? isUnigramStopword(cp: cp0) : true
 
         if bigramStop && unigramStop {
             return SQLITE_OK
@@ -660,17 +659,11 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
 
     @inline(__always)
     private func isBigramStopword(cp0: UInt32, cp1: UInt32) -> Bool {
-        guard let stopwordSet else { return false }
+        guard let stopwordSet, stopwordSet.mayContainCJKMultiCodepointStopwords else { return false }
         // cjkCommon 等「英文多码点 + 中文单码点」预设下，多码点表无非 ASCII：
         // CJK bigram 不可能命中，直接短路（显著降低 With Stopwords 热路径开销）
-        guard stopwordSet.mayContainCJKMultiCodepointStopwords else { return false }
-        var buf = (UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0))
-        return withUnsafeMutablePointer(to: &buf) { ptr in
-            let rawPtr = UnsafeMutableRawPointer(ptr).assumingMemoryBound(to: UInt8.self)
-            let len0 = encodeUTF8(cp0, into: rawPtr)
-            let len1 = encodeUTF8(cp1, into: rawPtr.advanced(by: len0))
-            let totalLen = len0 + len1
-            return stopwordSet.contains(UnsafePointer(rawPtr), count: totalLen)
+        return withEncodedBigramUTF8(cp0: cp0, cp1: cp1) { utf8Ptr, totalLen in
+            stopwordSet.contains(utf8Ptr, count: totalLen)
         }
     }
 
@@ -707,6 +700,7 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
                 orig0: orig0, orig1: orig1,
                 byteStart0: cjk0, byteStart1: cjk1, byteEnd: segEnd,
                 emitColocatedUnigram: emitUni,
+                promoteOnStopword: emitUni,
                 pText: pText,
                 callback: callback,
                 context: context

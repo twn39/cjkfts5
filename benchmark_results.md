@@ -6,10 +6,10 @@
 > ```
 > This file is overwritten by the test. Compare configurations **within the same run**.
 
-- **Corpus Details**: Mixed Chinese/English text, 10 documents.
-- **Corpus Size**: 0.01 MB (6760 bytes).
-- **Platform**: 版本26.5.2（版号25F84） (10 Cores).
-- **Build**: Debug (not comparable to Release; use `swift test -c release`)
+- **Corpus Details**: Mixed Chinese/English text, 5000 documents.
+- **Corpus Size**: 3.24 MB (3393890 bytes).
+- **Platform**: 版本26.6.2（版号25G83） (10 Cores).
+- **Build**: Release
 
 ---
 
@@ -18,20 +18,20 @@
 
 | 分词器配置 | 耗时 (ms) | 吞吐率 (MB/s) |
 | :--- | :---: | :---: |
-| CJK (Default) | 0.48 | 13.37 |
-| CJK (No Unigrams) | 0.47 | 13.83 |
-| CJK (With Stopwords) | 0.74 | 8.66 |
-| CJK (No Folding) | 0.46 | 13.96 |
+| CJK (Default) | 22.39 | 144.53 |
+| CJK (No Unigrams) | 21.04 | 153.86 |
+| CJK (With Stopwords) | 29.59 | 109.39 |
+| CJK (No Folding) | 19.97 | 162.11 |
 
 ## 维度 B：FTS5 数据库表写入与索引吞吐率 (FTS5 Indexing Throughput)
 > 测量在真实 SQLite 事务中，批量插入并建立 FTS5 索引的端到端吞吐性能（含数据库 I/O 与 FTS5 树更新）。
 
 | 虚拟表分词器配置 | 耗时 (ms) | 吞吐率 (MB/s) |
 | :--- | :---: | :---: |
-| CJK (Default) | 0.83 | 7.76 |
-| CJK (No Unigrams) | 0.75 | 8.56 |
-| CJK (With Stopwords) | 1.05 | 6.16 |
-| SQLite unicode61 | 0.28 | 22.86 |
-| SQLite trigram | 0.36 | 18.16 |
+| CJK (Default) | 102.83 | 31.48 |
+| CJK (No Unigrams) | 74.61 | 43.38 |
+| CJK (With Stopwords) | 102.63 | 31.54 |
+| SQLite unicode61 | 68.73 | 47.09 |
+| SQLite trigram | 120.16 | 26.94 |
 
 *(测试结果在运行时自动计算生成)*

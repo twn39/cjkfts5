@@ -144,36 +144,14 @@ public struct StopwordSet: Sendable {
         return false
     }
 
-    /// 若 buffer 恰好为一个合法 UTF-8 码点则返回该码点，否则 nil
+    /// 若 buffer 恰好为一个合法 UTF-8 码点则返回该码点，否则 nil（复用 CJKUnicode 的 RFC 3629 校验）
     @inline(__always)
     private func decodeSingleCodepoint(_ target: UnsafeBufferPointer<UInt8>) -> UInt32? {
-        guard let first = target.first else { return nil }
-        let len: Int
-        let cp: UInt32
-        if first < 0x80 {
-            len = 1
-            cp = UInt32(first)
-        } else if first < 0xE0 {
-            guard target.count >= 2, first >= 0xC2 else { return nil }
-            len = 2
-            cp = (UInt32(first & 0x1F) << 6) | UInt32(target[1] & 0x3F)
-        } else if first < 0xF0 {
-            guard target.count >= 3 else { return nil }
-            len = 3
-            cp = (UInt32(first & 0x0F) << 12)
-                | (UInt32(target[1] & 0x3F) << 6)
-                | UInt32(target[2] & 0x3F)
-        } else if first < 0xF8 {
-            guard target.count >= 4 else { return nil }
-            len = 4
-            cp = (UInt32(first & 0x07) << 18)
-                | (UInt32(target[1] & 0x3F) << 12)
-                | (UInt32(target[2] & 0x3F) << 6)
-                | UInt32(target[3] & 0x3F)
-        } else {
+        guard !target.isEmpty,
+              let (cp, len) = CJKUnicode.decodeCodepoint(UnsafeRawBufferPointer(target), at: 0),
+              len == target.count else {
             return nil
         }
-        guard target.count == len else { return nil }
         return cp
     }
 

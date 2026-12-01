@@ -44,6 +44,8 @@ t.tokenizer = .cjk(options: opts)
 | bigram 为停用词时的 unigram 晋升 | 发出为主 token（flags=0） | **同样晋升**（保证 phrase 位置对齐） |
 | 非 CJK 词 | 按分隔符切分 + 可选折叠 | 同左 |
 
+> **英文标点与撇号说明：** 与 SQLite 内置 `unicode61` 一致，非字母数字字符（包括 `'` 等撇号）均作为词分隔符（如 `"don't"` 切分为 `"don"` 与 `"t"`），亦规避 FTS5 `MATCH` 裸词语法中禁止 `'` 的限制；`StopwordPresets.english` 中的带撇号条目在默认分词路径下不会整词命中。
+
 索引与查询必须使用 **同一 tokenizer 名称与同一 options**（由 FTS5 表定义固定）。
 
 ---

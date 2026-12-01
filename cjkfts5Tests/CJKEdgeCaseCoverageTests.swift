@@ -128,5 +128,56 @@ final class CJKEdgeCaseCoverageTests: XCTestCase, @unchecked Sendable {
         "café".withCString { cStr in
             XCTAssertTrue(set.contains(cStr, count: cafeBytes.count))
         }
+
+        // 畸形 UTF-8（如 overlong、代理对、无效续接字节）不应误命中单码点停用词表
+        let singleSet = StopwordSet(stopwords: ["/", "的"], options: CJKTokenizerOptions())
+        let malformedUTF8Cases: [[UInt8]] = [
+            [0xC0, 0xAF],       // overlong '/'
+            [0xED, 0xA0, 0x80], // high surrogate
+            [0xE7, 0x80, 0x00]  // invalid continuation byte
+        ]
+        for bytes in malformedUTF8Cases {
+            bytes.withUnsafeBufferPointer { buf in
+                XCTAssertFalse(singleSet.contains(buf))
+            }
+        }
+    }
+
+    // 7. 测试 CJKTokenizerOptions 的 Equatable / Hashable 与非 ASCII 停用词折叠命中
+    func testOptionsEquatableHashableAndNonASCIIStopwordWithUTF8() throws {
+        let recommended = CJKTokenizerOptions.recommended
+        let customCommon = CJKTokenizerOptions(stopwords: StopwordPresets.cjkCommon)
+        XCTAssertEqual(recommended, customCommon)
+        XCTAssertEqual(Set([recommended, customCommon]).count, 1)
+        XCTAssertNotEqual(recommended, CJKTokenizerOptions.minimalIndex)
+
+        // 全角英文 / 带变音符字符经过路径 3 规范化后，应通过 withUTF8 命中停用词表
+        let databaseQueue = try DatabaseQueue()
+        try databaseQueue.write { database in
+            database.add(tokenizer: CJKTokenizer.self)
+            let tokenizer = try database.makeTokenizer(.cjk(options: .recommended))
+            let tokens = try tokenizer.tokenize(document: "Ｔｈｅ à café")
+            XCTAssertEqual(tokens.map(\.token), ["cafe"])
+        }
+    }
+
+    // 8. 验证 isWordCodepoint 标点快路径与 Unicode.Scalar.properties.isAlphabetic 一致性
+    func testIsWordCodepointFastPathMatchesUnicodeProperties() {
+        let ranges: [ClosedRange<UInt32>] = [
+            0x2000...0x206F,
+            0x3000...0x303F,
+            0xFF00...0xFF65
+        ]
+        for range in ranges {
+            for codepoint in range {
+                let expected = (codepoint >= 0xFF10 && codepoint <= 0xFF19)
+                    || (Unicode.Scalar(codepoint)?.properties.isAlphabetic ?? false)
+                XCTAssertEqual(
+                    CJKUnicode.isWordCodepoint(codepoint),
+                    expected,
+                    "Mismatch for U+\(String(codepoint, radix: 16, uppercase: true))"
+                )
+            }
+        }
     }
 }

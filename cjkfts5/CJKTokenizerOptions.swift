@@ -17,7 +17,7 @@ import Foundation
 ///
 /// **默认行为说明：** `.cjk()` / 默认 `CJKTokenizerOptions()` **不会**启用停用词过滤。
 /// 若需要中英文常用停用词，请使用 `.recommended` 或显式传入 `StopwordPresets`。
-public struct CJKTokenizerOptions: Sendable {
+public struct CJKTokenizerOptions: Sendable, Equatable, Hashable {
     /// 是否同时在 bigram 同一位置额外发出单字 unigram token。
     ///
     /// - `true`（默认）：单字查询（如"清"）和双字查询（如"清华"）均可命中

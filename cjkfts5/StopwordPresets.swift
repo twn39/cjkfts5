@@ -41,9 +41,7 @@ public enum StopwordPresets: Sendable {
     ]
 
     /// 英文 + 中文常见停用词并集
-    public static var cjkCommon: Set<String> {
-        english.union(chinese)
-    }
+    public static let cjkCommon: Set<String> = english.union(chinese)
 
     /// 将预设标识解析为词表；未知标识返回 `nil`。
     ///
