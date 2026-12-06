@@ -310,4 +310,53 @@ final class StopwordPhrasePositionTests: CJKTestBase, @unchecked Sendable {
         let r3 = try await searchAny("的", in: db)
         XCTAssertTrue(r3.isEmpty, "停用词本身不可检索")
     }
+
+    func testMixedCJKAndDigitsPhrasePositionAlignment() async throws {
+        let db = try makeDB()
+        try await insert("机密薪资单998877", into: db)
+        try await insert("清华大学 Beijing 校区", into: db)
+        try await insert("中国，北京", into: db)
+
+        // 中数连写 phrase 必须精确命中，且中间子串不误报
+        let r1 = try await search("机密薪资单998877", in: db)
+        XCTAssertEqual(r1, ["机密薪资单998877"])
+        let r2 = try await search("资单998877", in: db)
+        XCTAssertEqual(r2, ["机密薪资单998877"])
+        let r3 = try await search("薪资998877", in: db)
+        XCTAssertTrue(r3.isEmpty, "跨越漏字的错误 phrase 不应命中")
+
+        // 中英空格混排与标点分隔多段 CJK phrase 必须位置对齐
+        let r4 = try await search("清华大学 Beijing", in: db)
+        XCTAssertEqual(r4, ["清华大学 Beijing 校区"])
+        let r5 = try await search("清华大学 Beijing 校区", in: db)
+        XCTAssertEqual(r5, ["清华大学 Beijing 校区"])
+        let r6 = try await search("中国 北京", in: db)
+        XCTAssertEqual(r6, ["中国，北京"])
+
+        // 仅尾部带标点的纯 CJK 查询不产生多余段末字，仍可作为子串命中长词
+        try await insert("清华大学研究生", into: db)
+        let sub = try await search("清华大学。", in: db)
+        XCTAssertTrue(sub.contains("清华大学研究生"))
+    }
+
+    func testMixedPhraseAlignmentUnderNoUnigramAndStopwords() async throws {
+        let noUniDB = try makeDB(options: .minimalIndex)
+        try await insert("发票2026年", into: noUniDB)
+        let u1 = try await search("发票2026", in: noUniDB)
+        XCTAssertEqual(u1, ["发票2026年"])
+        let u2 = try await search("发票2026年", in: noUniDB)
+        XCTAssertEqual(u2, ["发票2026年"])
+
+        let stopDB = try makeDB(options: CJKTokenizerOptions(stopwords: ["the", "的", "关于"]))
+        try await insert("机密薪资单 the 998877", into: stopDB)
+        try await insert("我们的2026", into: stopDB)
+        try await insert("北京关于", into: stopDB)
+
+        let s1 = try await search("机密薪资单 the 998877", in: stopDB)
+        XCTAssertEqual(s1, ["机密薪资单 the 998877"])
+        let s2 = try await search("我们的2026", in: stopDB)
+        XCTAssertEqual(s2, ["我们的2026"])
+        let s3 = try await search("北京关于", in: stopDB)
+        XCTAssertEqual(s3, ["北京关于"])
+    }
 }
