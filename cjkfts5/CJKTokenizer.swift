@@ -148,11 +148,35 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
 
     /// 直接在原始 UTF-8 字节上迭代，流式维护字节位置，无全量数组分配。
     private struct PendingQueryTail {
-        var active: Bool = false
-        var cp: UInt32 = 0
-        var orig: UInt32 = 0
-        var byteStart: Int = 0
-        var byteEnd: Int = 0
+        struct Entry {
+            var cp: UInt32 = 0
+            var orig: UInt32 = 0
+            var byteStart: Int = 0
+            var byteEnd: Int = 0
+        }
+
+        var count: Int = 0
+        var first = Entry()
+        var second = Entry()
+        var overflow: [Entry]? = nil
+
+        @inline(__always)
+        mutating func append(cp: UInt32, orig: UInt32, byteStart: Int, byteEnd: Int) {
+            let entry = Entry(cp: cp, orig: orig, byteStart: byteStart, byteEnd: byteEnd)
+            switch count {
+            case 0:
+                first = entry
+            case 1:
+                second = entry
+            default:
+                if overflow == nil {
+                    overflow = [entry]
+                } else {
+                    overflow!.append(entry)
+                }
+            }
+            count += 1
+        }
     }
 
     @inline(__always)
@@ -162,18 +186,60 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
         callback: FTS5TokenCallback,
         context: UnsafeMutableRawPointer?
     ) -> CInt {
-        guard tail.active else { return SQLITE_OK }
-        tail.active = false
-        return emitCJKUnigram(
-            cp: tail.cp,
-            orig: tail.orig,
-            byteStart: tail.byteStart,
-            byteEnd: tail.byteEnd,
+        let count = tail.count
+        guard count > 0 else { return SQLITE_OK }
+        tail.count = 0
+
+        let rc0 = emitCJKUnigram(
+            cp: tail.first.cp,
+            orig: tail.first.orig,
+            byteStart: tail.first.byteStart,
+            byteEnd: tail.first.byteEnd,
             flags: 0,
             pText: pText,
             callback: callback,
             context: context
         )
+        guard rc0 == SQLITE_OK else {
+            tail.overflow = nil
+            return rc0
+        }
+
+        if count > 1 {
+            let rc1 = emitCJKUnigram(
+                cp: tail.second.cp,
+                orig: tail.second.orig,
+                byteStart: tail.second.byteStart,
+                byteEnd: tail.second.byteEnd,
+                flags: 0,
+                pText: pText,
+                callback: callback,
+                context: context
+            )
+            guard rc1 == SQLITE_OK else {
+                tail.overflow = nil
+                return rc1
+            }
+        }
+
+        if count > 2, let extra = tail.overflow {
+            tail.overflow = nil
+            for entry in extra {
+                let rc = emitCJKUnigram(
+                    cp: entry.cp,
+                    orig: entry.orig,
+                    byteStart: entry.byteStart,
+                    byteEnd: entry.byteEnd,
+                    flags: 0,
+                    pText: pText,
+                    callback: callback,
+                    context: context
+                )
+                guard rc == SQLITE_OK else { return rc }
+            }
+        }
+
+        return SQLITE_OK
     }
 
     ///
@@ -744,23 +810,43 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
                 guard rc == SQLITE_OK else { return rc }
             }
         } else if cjkCount == 2 {
-            let emitUni = options.emitUnigrams && !isQuery
-            let rc = emitCJKPosition(
-                cp0: cp0, cp1: cp1,
-                orig0: orig0, orig1: orig1,
-                byteStart0: cjk0, byteStart1: cjk1, byteEnd: segEnd,
-                emitColocatedUnigram: emitUni,
-                promoteOnStopword: options.emitUnigrams,
-                pendingQueryTail: &pendingQueryTail,
-                pText: pText,
-                callback: callback,
-                context: context
-            )
-            guard rc == SQLITE_OK else { return rc }
+            if isQuery {
+                if isBigramStopword(cp0: cp0, cp1: cp1) {
+                    if options.emitUnigrams && !isUnigramStopword(cp: cp0) {
+                        pendingQueryTail.append(cp: cp0, orig: orig0, byteStart: cjk0, byteEnd: cjk1)
+                    }
+                    if !isUnigramStopword(cp: cp1) {
+                        pendingQueryTail.append(cp: cp1, orig: orig1, byteStart: cjk1, byteEnd: segEnd)
+                    }
+                } else {
+                    let tailRC = flushPendingQueryTail(&pendingQueryTail, pText: pText, callback: callback, context: context)
+                    guard tailRC == SQLITE_OK else { return tailRC }
+                    let rc = emitCJKBigram(
+                        cp0: cp0, cp1: cp1,
+                        orig0: orig0, orig1: orig1,
+                        byteStart: cjk0, byteEnd: segEnd,
+                        pText: pText, callback: callback, context: context
+                    )
+                    guard rc == SQLITE_OK else { return rc }
+                    if !isUnigramStopword(cp: cp1) {
+                        pendingQueryTail.append(cp: cp1, orig: orig1, byteStart: cjk1, byteEnd: segEnd)
+                    }
+                }
+            } else {
+                let rc = emitCJKPosition(
+                    cp0: cp0, cp1: cp1,
+                    orig0: orig0, orig1: orig1,
+                    byteStart0: cjk0, byteStart1: cjk1, byteEnd: segEnd,
+                    emitColocatedUnigram: options.emitUnigrams,
+                    promoteOnStopword: options.emitUnigrams,
+                    pendingQueryTail: &pendingQueryTail,
+                    pText: pText,
+                    callback: callback,
+                    context: context
+                )
+                guard rc == SQLITE_OK else { return rc }
 
-            if !isUnigramStopword(cp: cp1) {
-                if !isQuery {
-                    // 文档模式：末字作为独立位置 unigram
+                if !isUnigramStopword(cp: cp1) {
                     let rc3 = emitCJKUnigram(
                         cp: cp1, orig: orig1,
                         byteStart: cjk1, byteEnd: segEnd,
@@ -768,15 +854,6 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
                         pText: pText, callback: callback, context: context
                     )
                     guard rc3 == SQLITE_OK else { return rc3 }
-                } else {
-                    // 查询模式：延迟暂存末字，仅在后续仍有 token 时补发以对齐跨段/混排 phrase 位置
-                    pendingQueryTail = PendingQueryTail(
-                        active: true,
-                        cp: cp1,
-                        orig: orig1,
-                        byteStart: cjk1,
-                        byteEnd: segEnd
-                    )
                 }
             }
         }

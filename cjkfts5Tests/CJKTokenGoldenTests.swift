@@ -359,4 +359,85 @@ final class StopwordPhrasePositionTests: CJKTestBase, @unchecked Sendable {
         let s3 = try await search("北京关于", in: stopDB)
         XCTAssertEqual(s3, ["北京关于"])
     }
+
+    func testMultiSegmentStopwordDeferredTailAlignment() async throws {
+        let stopOpts = CJKTokenizerOptions(stopwords: ["the", "的", "关于"])
+        let db = try makeDB(options: stopOpts)
+        try await insert("北京关于2026", into: db)
+        try await insert("关于 2026", into: db)
+        try await insert("终于 2026", into: db)
+        try await insert("北京，关于 2026", into: db)
+        try await insert("北京，关于北京", into: db)
+
+        // 纯停用词查询（单段、带标点、多段重复、混排）均不泄漏 token
+        let empty1 = try await searchAny("关于", in: db)
+        XCTAssertTrue(empty1.isEmpty)
+        let empty2 = try await searchAny("关于。", in: db)
+        XCTAssertTrue(empty2.isEmpty)
+        let empty3 = try await search("关于，关于", in: db)
+        XCTAssertTrue(empty3.isEmpty)
+        let empty4 = try await search("关于 the 的", in: db)
+        XCTAssertTrue(empty4.isEmpty)
+
+        // 跨段停用词 + 后续 token 必须精确对齐且不误报
+        try await insert("北京，2026", into: db)
+        let m1 = try await search("北京关于2026", in: db)
+        XCTAssertEqual(m1, ["北京关于2026"])
+        let m2 = try await search("关于 2026", in: db)
+        XCTAssertEqual(Set(m2), ["北京关于2026", "关于 2026", "北京，关于 2026"])
+        XCTAssertFalse(m2.contains("终于 2026"))
+        let m3 = try await search("北京，关于 2026", in: db)
+        XCTAssertEqual(Set(m3), ["北京关于2026", "北京，关于 2026"])
+        XCTAssertFalse(m3.contains("北京，2026"))
+        let m4 = try await search("北京，关于北京", in: db)
+        XCTAssertEqual(m4, ["北京，关于北京"])
+
+        // emitUnigrams=false 下跨段停用词不得覆盖前段暂存末字
+        let noUniStopDB = try makeDB(options: CJKTokenizerOptions(
+            emitUnigrams: false,
+            stopwords: ["关于"]
+        ))
+        try await insert("北京，关于 2026", into: noUniStopDB)
+        try await insert("北京，关于北京", into: noUniStopDB)
+        let n1 = try await search("北京，关于 2026", in: noUniStopDB)
+        XCTAssertEqual(n1, ["北京，关于 2026"])
+        let n2 = try await search("北京，关于北京", in: noUniStopDB)
+        XCTAssertEqual(n2, ["北京，关于北京"])
+        let n3 = try await searchAny("关于", in: noUniStopDB)
+        XCTAssertTrue(n3.isEmpty)
+    }
+
+    func testHighlightAuxAndPrefixWithDeferredTail() async throws {
+        let db = try makeDB(options: CJKTokenizerOptions(stopwords: ["关于"]))
+        try await insert("机密薪资单998877", into: db)
+        try await insert("清华大学研究生", into: db)
+        try await insert("北京关于2026", into: db)
+
+        // FTS5_TOKENIZE_AUX: highlight 字节偏移与 phrase 位置严格对齐
+        let highlighted1: [String] = try await db.read { db in
+            let pattern = FTS5Pattern(matchingPhrase: "机密薪资单998877")
+            return try String.fetchAll(
+                db,
+                sql: "SELECT highlight(docs, 0, '[', ']') FROM docs WHERE docs MATCH ?",
+                arguments: [pattern]
+            )
+        }
+        XCTAssertEqual(highlighted1, ["[机密薪资单998877]"])
+
+        let highlighted2: [String] = try await db.read { db in
+            let pattern = FTS5Pattern(matchingPhrase: "北京关于2026")
+            return try String.fetchAll(
+                db,
+                sql: "SELECT highlight(docs, 0, '[', ']') FROM docs WHERE docs MATCH ?",
+                arguments: [pattern]
+            )
+        }
+        XCTAssertEqual(highlighted2, ["[北京关于2026]"])
+
+        // FTS5_TOKENIZE_PREFIX: 延迟末字不劫持末尾前缀 token
+        let p1 = try await searchRaw("清华*", in: db)
+        XCTAssertEqual(p1, ["清华大学研究生"])
+        let p2 = try await searchRaw("机密薪资单998*", in: db)
+        XCTAssertEqual(p2, ["机密薪资单998877"])
+    }
 }
