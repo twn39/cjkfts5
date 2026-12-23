@@ -23,7 +23,7 @@ extension FTS5TokenizerDescriptor {
     /// - Note: 默认 `CJKTokenizerOptions()` **不含**停用词；需要过滤时用 `.recommended`
     ///   或设置 `stopwords: StopwordPresets.cjkCommon`。
     public static func cjk(options: CJKTokenizerOptions = CJKTokenizerOptions()) -> FTS5TokenizerDescriptor {
-        CJKTokenizer.tokenizerDescriptor(options: options)
+        CJKTokenizer.tokenizerDescriptor(arguments: options.arguments)
     }
 
     /// CJK Bigram+Unigram 分词器描述符（便捷参数版，与 GRDB 内置风格一致）。
@@ -62,6 +62,8 @@ extension FTS5TokenizerDescriptor {
         caseFolding: Bool = true,
         widthFolding: Bool = true,
         diacriticFolding: Bool = true,
+        splitCJKScripts: Bool = false,
+        variantFolding: Bool = false,
         stopwords: Set<String>? = nil
     ) -> FTS5TokenizerDescriptor {
         cjk(options: CJKTokenizerOptions(
@@ -69,6 +71,8 @@ extension FTS5TokenizerDescriptor {
             caseFolding: caseFolding,
             widthFolding: widthFolding,
             diacriticFolding: diacriticFolding,
+            splitCJKScripts: splitCJKScripts,
+            variantFolding: variantFolding,
             stopwords: stopwords
         ))
     }

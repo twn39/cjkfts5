@@ -146,7 +146,7 @@ final class CJKEdgeCaseCoverageTests: XCTestCase, @unchecked Sendable {
     // 7. 测试 CJKTokenizerOptions 的 Equatable / Hashable 与非 ASCII 停用词折叠命中
     func testOptionsEquatableHashableAndNonASCIIStopwordWithUTF8() throws {
         let recommended = CJKTokenizerOptions.recommended
-        let customCommon = CJKTokenizerOptions(stopwords: StopwordPresets.cjkCommon)
+        let customCommon = CJKTokenizerOptions(splitCJKScripts: true, stopwords: StopwordPresets.cjkCommon)
         XCTAssertEqual(recommended, customCommon)
         XCTAssertEqual(Set([recommended, customCommon]).count, 1)
         XCTAssertNotEqual(recommended, CJKTokenizerOptions.minimalIndex)

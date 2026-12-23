@@ -58,8 +58,8 @@ CODECOV_JSON=$(swift test --show-codecov-path)
 CODECOV_DIR=$(dirname "$CODECOV_JSON")
 PROFDATA="$CODECOV_DIR/default.profdata"
 
-# Locating test binary
-TEST_BINARY=$(find "$BIN_PATH" -name "cjkfts5PackageTests" -type f | head -n 1)
+# Locating test binary (supports both legacy cjkfts5PackageTests and SwiftBuild cjkfts5Tests.xctest)
+TEST_BINARY=$(find "$BIN_PATH" \( -name "cjkfts5PackageTests" -o -path "*.xctest/Contents/MacOS/*" \) -type f | head -n 1)
 
 if [ -z "$TEST_BINARY" ] || [ ! -f "$TEST_BINARY" ]; then
     echo "Error: Test binary not found in $BIN_PATH"

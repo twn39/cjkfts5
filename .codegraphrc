@@ -1,11 +1,11 @@
 {
   "include": [
-    "cjkfts5",
-    "cjkfts5Tests"
+    "cjkfts5"
   ],
   "exclude": [
     ".build",
-    "docs"
+    "docs",
+    "cjkfts5Tests"
   ],
   "output": ".codegraph",
   "cache": true

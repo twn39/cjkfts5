@@ -117,11 +117,6 @@ public struct StopwordSet: Sendable {
         contains(UnsafeBufferPointer(start: bytes, count: count))
     }
 
-    /// 规范化非 CJK 单词。委托给 `TokenNormalizer`。
-    public static func normalizeWord(_ word: String, options: CJKTokenizerOptions) -> String {
-        TokenNormalizer.normalizeWord(word, options: options)
-    }
-
     // MARK: - Internal
 
     @inline(__always)
@@ -158,11 +153,13 @@ public struct StopwordSet: Sendable {
     @inline(__always)
     private func compare(target: UnsafeBufferPointer<UInt8>, offset: Int, length: Int) -> Int {
         let minLen = min(target.count, length)
-        for i in 0..<minLen {
+        var i = 0
+        while i < minLen {
             let tByte = target[i]
             let sByte = flatBytes[offset + i]
             if tByte < sByte { return -1 }
             if tByte > sByte { return 1 }
+            i += 1
         }
         if target.count < length { return -1 }
         if target.count > length { return 1 }

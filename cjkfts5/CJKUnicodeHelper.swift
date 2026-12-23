@@ -5,6 +5,17 @@
 
 import Foundation
 
+// MARK: - CJK 脚本分类
+
+/// CJK 书写系统分类（用于脚本边界感知切分）
+enum CJKScript: UInt8 {
+    case none = 0
+    case han = 1
+    case hiragana = 2
+    case katakana = 3
+    case hangul = 4
+}
+
 // MARK: - CJK Unicode 范围判断
 
 /// CJK 字符判断工具命名空间
@@ -13,76 +24,9 @@ enum CJKUnicode {
     // MARK: 是否是 CJK 字符
 
     /// 判断一个 Unicode scalar 是否属于 CJK 表意文字、假名或韩文范围。
-    ///
-    /// 覆盖范围（按 Unicode 15.1 标准，共约 107,200+ 字符）：
-    ///
-    /// **CJK 统一汉字（BMP + TIP）：**
-    /// - `U+4E00–U+9FFF`     CJK 统一汉字（~20,992字，中文/日文汉字，最常用）
-    /// - `U+3400–U+4DBF`     CJK 扩展 A（~6,592字，Unicode 3.0）
-    /// - `U+F900–U+FAFF`     CJK 兼容汉字（~512字）
-    /// - `U+20000–U+2A6DF`   CJK 扩展 B（~42,720字，Unicode 3.1，生僻字）
-    /// - `U+2A700–U+2B73F`   CJK 扩展 C（~4,149字，Unicode 6.0）
-    /// - `U+2B740–U+2B81F`   CJK 扩展 D（~222字，Unicode 6.3）
-    /// - `U+2B820–U+2CEAF`   CJK 扩展 E（~5,762字，Unicode 8.0）
-    /// - `U+2CEB0–U+2EBEF`   CJK 扩展 F（~7,473字，Unicode 10.0）
-    /// - `U+2EBF0–U+2EE5F`   CJK 扩展 I（~622字，Unicode 15.1）
-    /// - `U+30000–U+3134F`   CJK 扩展 G（~4,939字，Unicode 13.0）
-    /// - `U+31350–U+323AF`   CJK 扩展 H（~4,192字，Unicode 15.0）✦ 新增
-    ///
-    /// **日文假名（BMP）：**
-    /// - `U+3040–U+309F`     Hiragana（平假名）
-    /// - `U+30A0–U+30FF`     Katakana（片假名）
-    /// - `U+31F0–U+31FF`     Katakana Phonetic Extensions（爱努语片假名）
-    ///
-    /// **日文假名（SMP，历史/扩展字符）：**
-    /// - `U+1B000–U+1B0FF`   Katakana Supplement（~256字，Unicode 6.0）✦ 新增
-    /// - `U+1AFF0–U+1AFFF`   Kana Extended-B（台湾假名，Unicode 14.0）✦ 新增
-    /// - `U+1B100–U+1B12F`   Kana Extended-A（变体假名/Hentaigana，Unicode 10.0）✦ 新增
-    /// - `U+1B130–U+1B16F`   Small Kana Extension（小型假名扩展，Unicode 12.0）✦ 新增
-    ///
-    /// **韩文：**
-    /// - `U+AC00–U+D7AF`     Hangul Syllables（韩文音节，~11,172字）
-    /// - `U+1100–U+11FF`     Hangul Jamo（韩文字母）
-    /// - `U+3130–U+318F`     Hangul Compatibility Jamo（韩文兼容字母）
     @inline(__always)
     static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
-        let v = scalar.value
-
-        // ── 热路径：最高频范围优先，减少分支预测失败 ──────────────────────────
-        if v >= 0x4E00  && v <= 0x9FFF { return true }   // CJK 统一汉字（最常用）
-        if v >= 0xAC00  && v <= 0xD7AF { return true }   // 韩文音节
-
-        // 平假名 U+3040–U+309F 与片假名 U+30A0–U+30FF 连续，合并为一次判断
-        if v >= 0x3040  && v <= 0x30FF { return true }   // 平假名 + 片假名
-
-        // ── 次热路径：BMP 补充范围 ─────────────────────────────────────────
-        if v >= 0x3400  && v <= 0x4DBF { return true }   // CJK 扩展 A
-        if v >= 0xF900  && v <= 0xFAFF { return true }   // CJK 兼容汉字
-        if v >= 0x1100  && v <= 0x11FF { return true }   // 韩文 Jamo
-        if v >= 0x3130  && v <= 0x318F { return true }   // 韩文兼容 Jamo
-        if v >= 0x31F0  && v <= 0x31FF { return true }   // 片假名扩展（爱努语）
-
-        // ── SMP：日文假名扩展区块 ──────────────────────────────────────────────
-        // 注：SMP 字符 UTF-8 编码为 4 字节，在文本中出现频率较低
-        // 四个区块在地址空间上不连续，分别检查
-        if v >= 0x1AFF0 && v <= 0x1AFFF { return true }   // Kana Extended-B（台湾假名，Unicode 14.0）
-        if v >= 0x1B000 && v <= 0x1B16F { return true }   // Katakana Supplement + Kana Ext-A + Small Kana
-        //   U+1B000–U+1B0FF  Katakana Supplement（~256字，Unicode 6.0）
-        //   U+1B100–U+1B12F  Kana Extended-A（变体假名 Hentaigana，Unicode 10.0）
-        //   U+1B130–U+1B16F  Small Kana Extension（小型假名，Unicode 12.0）
-        //   三块地址连续，合并为一次区间判断，避免多余分支
-
-        // ── SMP：CJK 扩展 B–I、扩展 G、扩展 H ──────────────────────────────────
-        if v >= 0x20000 && v <= 0x2A6DF { return true }   // CJK 扩展 B（Unicode 3.1）
-        if v >= 0x2A700 && v <= 0x2B73F { return true }   // CJK 扩展 C（Unicode 6.0）
-        if v >= 0x2B740 && v <= 0x2B81F { return true }   // CJK 扩展 D（Unicode 6.3）
-        if v >= 0x2B820 && v <= 0x2CEAF { return true }   // CJK 扩展 E（Unicode 8.0）
-        if v >= 0x2CEB0 && v <= 0x2EBEF { return true }   // CJK 扩展 F（Unicode 10.0）
-        if v >= 0x2EBF0 && v <= 0x2EE5F { return true }   // CJK 扩展 I（Unicode 15.1）
-        if v >= 0x30000 && v <= 0x3134F { return true }   // CJK 扩展 G（Unicode 13.0）
-        if v >= 0x31350 && v <= 0x323AF { return true }   // CJK 扩展 H（Unicode 15.0）
-
-        return false
+        cjkScript(of: scalar.value) != .none
     }
 
     // MARK: 是否是词字符（用于非 CJK 段的 word splitting）
@@ -317,34 +261,44 @@ enum CJKUnicode {
         }
     }
 
+    /// 基于 UInt32 码点的 CJK 脚本分类（热路径高频范围优先）
+    @inline(__always)
+    static func cjkScript(of v: UInt32) -> CJKScript {
+        if v >= 0x4E00 && v <= 0x9FFF { return .han }
+        if v >= 0xAC00 && v <= 0xD7AF { return .hangul }
+        if v >= 0x3040 && v <= 0x309F { return .hiragana }
+        if v >= 0x30A0 && v <= 0x30FF { return .katakana }
+
+        if v >= 0x3400 && v <= 0x4DBF { return .han }
+        if v >= 0xF900 && v <= 0xFAFF { return .han }
+        if v == 0x3005 { return .han } // 々 汉字叠字符
+        if v >= 0x1100 && v <= 0x11FF { return .hangul }
+        if v >= 0x3130 && v <= 0x318F { return .hangul }
+        if v >= 0x31F0 && v <= 0x31FF { return .katakana }
+        if v >= 0xA960 && v <= 0xA97F { return .hangul } // Hangul Jamo Extended-A
+        if v >= 0xD7B0 && v <= 0xD7FF { return .hangul } // Hangul Jamo Extended-B
+
+        if v >= 0x1AFF0 && v <= 0x1AFFF { return .hiragana }
+        if v == 0x1B000 { return .katakana }
+        if v >= 0x1B001 && v <= 0x1B12F { return .hiragana }
+        if v >= 0x1B130 && v <= 0x1B16F { return .katakana }
+
+        if v >= 0x20000 && v <= 0x2A6DF { return .han }
+        if v >= 0x2A700 && v <= 0x2B73F { return .han }
+        if v >= 0x2B740 && v <= 0x2B81F { return .han }
+        if v >= 0x2B820 && v <= 0x2CEAF { return .han }
+        if v >= 0x2CEB0 && v <= 0x2EBEF { return .han }
+        if v >= 0x2EBF0 && v <= 0x2EE5F { return .han }
+        if v >= 0x30000 && v <= 0x3134F { return .han }
+        if v >= 0x31350 && v <= 0x323AF { return .han }
+
+        return .none
+    }
+
     /// 基于 UInt32 码点的 CJK 范围快速判断
     @inline(__always)
     static func isCJKCodepoint(_ v: UInt32) -> Bool {
-        // ── 热路径：最高频范围优先 ──────────────────────────────────────────
-        if v >= 0x4E00  && v <= 0x9FFF { return true }   // CJK 统一汉字
-        if v >= 0xAC00  && v <= 0xD7AF { return true }   // 韩文音节
-        if v >= 0x3040  && v <= 0x30FF { return true }   // 平假名 + 片假名
-
-        // ── 次热路径：BMP 补充范围 ─────────────────────────────────────────
-        if v >= 0x3400  && v <= 0x4DBF { return true }   // CJK 扩展 A
-        if v >= 0xF900  && v <= 0xFAFF { return true }   // CJK 兼容汉字
-        if v >= 0x1100  && v <= 0x11FF { return true }   // 韩文 Jamo
-        if v >= 0x3130  && v <= 0x318F { return true }   // 韩文兼容 Jamo
-        if v >= 0x31F0  && v <= 0x31FF { return true }   // 片假名扩展
-
-        // ── SMP 日文和 CJK 扩展区块 ──────────────────────────────────────────
-        if v >= 0x1AFF0 && v <= 0x1AFFF { return true }
-        if v >= 0x1B000 && v <= 0x1B16F { return true }
-        if v >= 0x20000 && v <= 0x2A6DF { return true }   // CJK 扩展 B
-        if v >= 0x2A700 && v <= 0x2B73F { return true }   // CJK 扩展 C
-        if v >= 0x2B740 && v <= 0x2B81F { return true }   // CJK 扩展 D
-        if v >= 0x2B820 && v <= 0x2CEAF { return true }   // CJK 扩展 E
-        if v >= 0x2CEB0 && v <= 0x2EBEF { return true }   // CJK 扩展 F
-        if v >= 0x2EBF0 && v <= 0x2EE5F { return true }   // CJK 扩展 I
-        if v >= 0x30000 && v <= 0x3134F { return true }   // CJK 扩展 G
-        if v >= 0x31350 && v <= 0x323AF { return true }   // CJK 扩展 H
-
-        return false
+        cjkScript(of: v) != .none
     }
 
     /// 基于 UInt32 码点的词字符判断（热路径 ASCII 快速通过）
@@ -440,5 +394,65 @@ enum CJKUnicode {
         default:
             return nil
         }
+    }
+
+    // MARK: - NFD → NFC 流式合成（日文浊音 + 韩文 Jamo）
+
+    /// 将全角平/片假名基字 + 组合浊点(U+3099)/半浊点(U+309A) 合成为单一 NFC 码点。
+    @inline(__always)
+    static func composeFullwidthKana(base: UInt32, mark: UInt32) -> UInt32? {
+        guard mark == 0x3099 || mark == 0x309A else { return nil }
+
+        switch base {
+        case 0x306F, 0x3072, 0x3075, 0x3078, 0x307B, // はひふへほ
+             0x30CF, 0x30D2, 0x30D5, 0x30D8, 0x30DB: // ハヒフヘホ
+            return mark == 0x3099 ? base + 1 : base + 2
+        case 0x304B, 0x304D, 0x304F, 0x3051, 0x3053, // かきくけこ
+             0x3055, 0x3057, 0x3059, 0x305B, 0x305D, // さしすせそ
+             0x305F, 0x3061, 0x3064, 0x3066, 0x3068, // たちつてと
+             0x309D,                                 // ゝ
+             0x30AB, 0x30AD, 0x30AF, 0x30B1, 0x30B3, // カキクケコ
+             0x30B5, 0x30B7, 0x30B9, 0x30BB, 0x30BD, // サシスセソ
+             0x30BF, 0x30C1, 0x30C4, 0x30C6, 0x30C8, // タチツテト
+             0x30FD:                                 // ヽ
+            return mark == 0x3099 ? base + 1 : nil
+        case 0x3046: // う → ゔ
+            return mark == 0x3099 ? 0x3094 : nil
+        case 0x30A6: // ウ → ヴ
+            return mark == 0x3099 ? 0x30F4 : nil
+        case 0x30EF, 0x30F0, 0x30F1, 0x30F2: // ワヰヱヲ → ヷヸヹヺ
+            return mark == 0x3099 ? base + 8 : nil
+        default:
+            return nil
+        }
+    }
+
+    @inline(__always)
+    static func isHangulLeadingJamo(_ v: UInt32) -> Bool {
+        v >= 0x1100 && v <= 0x1112
+    }
+
+    @inline(__always)
+    static func isHangulVowelJamo(_ v: UInt32) -> Bool {
+        v >= 0x1161 && v <= 0x1175
+    }
+
+    @inline(__always)
+    static func isHangulTrailingJamo(_ v: UInt32) -> Bool {
+        v >= 0x11A8 && v <= 0x11C2
+    }
+
+    @inline(__always)
+    static func isHangulLVSyllable(_ v: UInt32) -> Bool {
+        v >= 0xAC00 && v <= 0xD7A3 && (v - 0xAC00) % 28 == 0
+    }
+
+    /// 按 Unicode §3.12 算法将韩文 NFD Jamo（L + V [+ T]）合成为预组合音节。
+    @inline(__always)
+    static func composeHangulJamo(leading: UInt32, vowel: UInt32, trailing: UInt32? = nil) -> UInt32 {
+        let lIndex = leading - 0x1100
+        let vIndex = vowel - 0x1161
+        let tIndex = trailing.map { $0 - 0x11A7 } ?? 0
+        return 0xAC00 + (lIndex * 21 + vIndex) * 28 + tIndex
     }
 }

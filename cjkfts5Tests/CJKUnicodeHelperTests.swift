@@ -51,7 +51,13 @@ final class UnicodeRangeTests: XCTestCase {
         XCTAssertTrue(CJKUnicode.isCJK(Unicode.Scalar(0xAC00)!), "U+AC00 가 韩文起始")
         XCTAssertTrue(CJKUnicode.isCJK(Unicode.Scalar(0xD7AF)!), "U+D7AF 韩文结尾")
         XCTAssertFalse(CJKUnicode.isCJK(Unicode.Scalar(0xABFF)!), "U+ABFF 韩文前，不是 CJK")
-        XCTAssertFalse(CJKUnicode.isCJK(Unicode.Scalar(0xD7B0)!), "U+D7B0 韩文后，不是 CJK")
+        // U+D7B0 是 Hangul Jamo Extended-B 起始，现已纳入 CJK 韩文范围
+        XCTAssertTrue(CJKUnicode.isCJK(Unicode.Scalar(0xD7B0)!), "U+D7B0 Hangul Jamo Ext-B 起始，应是 CJK")
+        XCTAssertTrue(CJKUnicode.isCJK(Unicode.Scalar(0xD7FF)!), "U+D7FF Hangul Jamo Ext-B 结尾，应是 CJK")
+        XCTAssertTrue(CJKUnicode.isCJK(Unicode.Scalar(0xA960)!), "U+A960 Hangul Jamo Ext-A 起始，应是 CJK")
+        XCTAssertTrue(CJKUnicode.isCJK(Unicode.Scalar(0xA97F)!), "U+A97F Hangul Jamo Ext-A 结尾，应是 CJK")
+        XCTAssertFalse(CJKUnicode.isCJK(Unicode.Scalar(0xA95F)!), "U+A95F Hangul Jamo Ext-A 前，不是 CJK")
+        XCTAssertFalse(CJKUnicode.isCJK(Unicode.Scalar(0xA980)!), "U+A980 Hangul Jamo Ext-A 后，不是 CJK")
     }
 
     func testNonCJKChars() {

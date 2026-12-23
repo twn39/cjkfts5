@@ -53,8 +53,8 @@ final class ConcurrencyTests: CJKTestBase, @unchecked Sendable {
         let iterations = 500
         let correctCount = LockProtected(0)
 
-        bytes.withUnsafeBytes { rawBuffer in
-            DispatchQueue.concurrentPerform(iterations: iterations) { _ in
+        DispatchQueue.concurrentPerform(iterations: iterations) { _ in
+            bytes.withUnsafeBytes { rawBuffer in
                 if let (scalar, len) = CJKUnicode.decodeScalar(rawBuffer, at: 0),
                    scalar == expectedScalar, len == 3 {
                     correctCount.increment()

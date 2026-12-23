@@ -8,19 +8,19 @@
 
 ## 1. 命名 Profile
 
-| Profile | API | emitUnigrams | case / width / diacritic fold | stopwords |
-|---|---|---|---|---|
-| **Default** | `CJKTokenizerOptions()` / `.cjk()` | `true` | 全部 `true` | **无** |
-| **Recommended** | `.recommended` / `.cjk(options: .recommended)` | `true` | 全部 `true` | `StopwordPresets.cjkCommon` |
-| **Minimal index** | `.minimalIndex` | `false` | 全部 `true` | 无 |
-| **Strict match** | `.strictMatch` | `true` | 全部 `false` | 无 |
+| Profile | API | emitUnigrams | case / width / diacritic fold | splitCJKScripts | variantFolding | stopwords |
+|---|---|---|---|---|---|---|
+| **Default** | `CJKTokenizerOptions()` / `.cjk()` | `true` | 全部 `true` | `false` | `false` | **无** |
+| **Recommended** | `.recommended` / `.cjk(options: .recommended)` | `true` | 全部 `true` | `true` | `false` | `StopwordPresets.cjkCommon` |
+| **Minimal index** | `.minimalIndex` | `false` | 全部 `true` | `false` | `false` | 无 |
+| **Strict match** | `.strictMatch` | `true` | 全部 `false` | `false` | `false` | 无 |
 
 说明：
 
-- **Default** 适合需要最大召回、自行管理停用词的调用方。  
-- **Recommended** 适合中英混合全文检索「开箱即用」。  
+- **Default** 适合需要最大召回、保持存量 FTS5 索引向后兼容并自行管理停用词的调用方。  
+- **Recommended** 适合中日韩英混合全文检索「开箱即用」（启用脚本边界切分 + 中英文常用停用词）。  
 - **Minimal index** 约减小 unigram 索引体积，**单字查询不再命中**。  
-- **Strict match** 关闭所有折叠，全半角 / 大小写 / 变音符均严格区分。
+- **Strict match** 关闭所有兼容/大小写/变音符折叠（仍保留 Unicode Canonical Equivalence NFC 合成，避免 macOS NFD 文件名静默失配）。
 
 自定义：
 
@@ -44,7 +44,7 @@ t.tokenizer = .cjk(options: opts)
 | bigram 为停用词时的 unigram 晋升 | 发出为主 token（flags=0） | **同样晋升**（保证 phrase 位置对齐） |
 | 非 CJK 词 | 按分隔符切分 + 可选折叠 | 同左 |
 
-> **英文标点与撇号说明：** 与 SQLite 内置 `unicode61` 一致，非字母数字字符（包括 `'` 等撇号）均作为词分隔符（如 `"don't"` 切分为 `"don"` 与 `"t"`），亦规避 FTS5 `MATCH` 裸词语法中禁止 `'` 的限制；`StopwordPresets.english` 中的带撇号条目在默认分词路径下不会整词命中。
+> **英文撇号与缩略词说明：** 当撇号（`'` / `’`）两侧均为非 CJK 词字符时保留为词内连接符（如 `"don't"`、`"l'école"`；开启 `widthFolding` 时弯引号 `’` 归一为 `'`），使 `StopwordPresets.english` 中的缩略词停用词生效；首尾孤立引号与 CJK 相邻引号仍作分隔符。
 
 索引与查询必须使用 **同一 tokenizer 名称与同一 options**（由 FTS5 表定义固定）。
 
@@ -54,7 +54,9 @@ t.tokenizer = .cjk(options: opts)
 
 `CJKTokenizerOptions.arguments` 生成的参数列表（**不含** tokenizer 名 `cjk`；GRDB 可能在 `init` 前额外插入名称——解析时只用 `contains` / 键值对扫描）。
 
-### 3.1 开关（缺省 = 启用对应能力）
+### 3.1 开关
+
+**默认开启的开关（缺省 = `true`）：**
 
 | Argument token | 含义 |
 |---|---|
@@ -63,7 +65,12 @@ t.tokenizer = .cjk(options: opts)
 | `no_width_fold` | `widthFolding = false` |
 | `no_diacritic_fold` | `diacriticFolding = false` |
 
-未出现上述 token ⇒ 对应能力为 **true**。
+**Opt-in 开关（缺省 = `false`，向后兼容存量索引）：**
+
+| Argument token | 含义 |
+|---|---|
+| `split_cjk_scripts` | `splitCJKScripts = true`（在汉字 / 平假名 / 片假名 / 韩文切换边界断开 bigram） |
+| `variant_fold` | `variantFolding = true`（启用静态 1-to-1 BMP 繁→简折叠表） |
 
 ### 3.2 停用词
 
@@ -109,7 +116,7 @@ Golden 测试见 `TokenizerOptionsCodecTests`。
 |---|---|
 | 非 CJK token 发射 | `TokenNormalizer.normalizeWord` / ASCII 热路径 |
 | 停用词建表 | `StopwordSet` → `TokenNormalizer.normalizeWord` |
-| CJK 宽度折叠 / 半角浊点 | `TokenNormalizer.decodeFoldedCodepoint` + `CJKUnicode.foldWidth` |
+| CJK NFD→NFC / 宽度 / 繁简折叠 | `TokenNormalizer.decodeFoldedCodepoint` + `CJKUnicode` + `CJKVariantTable` |
 
 **禁止**在分词器内再复制一套 folding 逻辑。
 

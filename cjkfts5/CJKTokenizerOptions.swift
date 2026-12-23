@@ -42,6 +42,18 @@ public struct CJKTokenizerOptions: Sendable, Equatable, Hashable {
     /// - `false`：保留变音符，严格匹配
     public var diacriticFolding: Bool
 
+    /// 是否在 CJK 书写系统切换边界断开 bigram（汉字 / 平假名 / 片假名 / 韩文）。
+    ///
+    /// - `false`（默认，保持存量 FTS5 索引向后兼容）：相邻不同 CJK 脚本共享连续滑动窗口
+    /// - `true`（`.recommended` 开启）：在脚本切换处断开 bigram，消除日文/混排跨脚本噪音
+    public var splitCJKScripts: Bool
+
+    /// 是否启用 1-to-1 单码点繁→简折叠（静态编译期表，零运行时外部依赖）。
+    ///
+    /// - `false`（默认）：区分繁简体字形
+    /// - `true`：单码点繁体字折叠为对应简体字（如 "臺灣"↔"台湾"、"學習"↔"学习"）
+    public var variantFolding: Bool
+
     /// 自定义停用词集合。如果为 `nil` 或为空，则不进行停用词过滤。
     public var stopwords: Set<String>?
 
@@ -50,22 +62,29 @@ public struct CJKTokenizerOptions: Sendable, Equatable, Hashable {
         caseFolding: Bool = true,
         widthFolding: Bool = true,
         diacriticFolding: Bool = true,
+        splitCJKScripts: Bool = false,
+        variantFolding: Bool = false,
         stopwords: Set<String>? = nil
     ) {
         self.emitUnigrams = emitUnigrams
         self.caseFolding = caseFolding
         self.widthFolding = widthFolding
         self.diacriticFolding = diacriticFolding
+        self.splitCJKScripts = splitCJKScripts
+        self.variantFolding = variantFolding
         self.stopwords = stopwords
     }
 
-    /// 推荐配置：全折叠开启 + 中英文常用停用词。
+    /// 推荐配置：全折叠开启 + 脚本边界切分 + 中英文常用停用词。
     ///
-    /// 与裸 `.cjk()`（无停用词）不同；适合多数中英混合全文检索场景。
+    /// 与裸 `.cjk()`（无停用词、不切分脚本）不同；适合多数中日韩英混合全文检索场景。
     ///
     /// 契约见 `docs/TOKENIZATION_PROFILE.md`。
     public static var recommended: CJKTokenizerOptions {
-        CJKTokenizerOptions(stopwords: StopwordPresets.cjkCommon)
+        CJKTokenizerOptions(
+            splitCJKScripts: true,
+            stopwords: StopwordPresets.cjkCommon
+        )
     }
 
     /// 最小索引：关闭 unigram（约减小索引体积），全折叠，无停用词。
@@ -105,6 +124,8 @@ public struct CJKTokenizerOptions: Sendable, Equatable, Hashable {
         if !caseFolding { args.append("no_case_fold") }
         if !widthFolding { args.append("no_width_fold") }
         if !diacriticFolding { args.append("no_diacritic_fold") }
+        if splitCJKScripts { args.append("split_cjk_scripts") }
+        if variantFolding { args.append("variant_fold") }
         if let stopwords, !stopwords.isEmpty {
             if let preset = StopwordPresets.presetID(matching: stopwords) {
                 args.append("stopwords_preset")
@@ -123,6 +144,8 @@ public struct CJKTokenizerOptions: Sendable, Equatable, Hashable {
         caseFolding = !arguments.contains("no_case_fold")
         widthFolding = !arguments.contains("no_width_fold")
         diacriticFolding = !arguments.contains("no_diacritic_fold")
+        splitCJKScripts = arguments.contains("split_cjk_scripts")
+        variantFolding = arguments.contains("variant_fold")
 
         var words: Set<String> = []
         if let idx = arguments.firstIndex(of: "stopwords_preset"), idx + 1 < arguments.count,

@@ -11,19 +11,20 @@ import GRDB
 
 final class TokenNormalizerContractTests: XCTestCase {
 
-    func testNormalizeWordMatchesStopwordSetHelper() {
+    func testNormalizeWordMatchesStopwordSetBuild() {
         let opts = CJKTokenizerOptions(
             caseFolding: true,
             widthFolding: true,
             diacriticFolding: true
         )
         let samples = ["Café", "Ｔｈｅ", "the", "的", "Hello", "１２３"]
+        let set = StopwordSet(stopwords: Set(samples), options: opts)
         for s in samples {
-            XCTAssertEqual(
-                TokenNormalizer.normalizeWord(s, options: opts),
-                StopwordSet.normalizeWord(s, options: opts),
-                "normalize 应对齐: \(s)"
-            )
+            let normalized = TokenNormalizer.normalizeWord(s, options: opts)
+            let hit = normalized.utf8.withContiguousStorageIfAvailable { buf in
+                set.contains(UnsafeBufferPointer(start: buf.baseAddress, count: buf.count))
+            } ?? false
+            XCTAssertTrue(hit, "StopwordSet 建表应与 TokenNormalizer.normalizeWord 语义对齐: \(s)")
         }
     }
 

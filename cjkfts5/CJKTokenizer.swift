@@ -273,6 +273,7 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
 
         var cjkCount = 0
         var inCJK = false
+        var currentScript: CJKScript = .none
         var pendingQueryTail = PendingQueryTail()
 
         // 非 CJK 单词状态 (栈上分配)
@@ -285,7 +286,8 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
             guard let (foldedCp, originalCp, consumed) = TokenNormalizer.decodeFoldedCodepoint(
                 bytes,
                 at: bytePos,
-                widthFolding: options.widthFolding
+                widthFolding: options.widthFolding,
+                variantFolding: options.variantFolding
             ) else {
                 // 无效 UTF-8 字节：视作分隔符，先 Flush 已有区间
                 if inCJK {
@@ -316,16 +318,39 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
                 continue
             }
 
-            if CJKUnicode.isCJKCodepoint(foldedCp) {
+            let rawScript = CJKUnicode.cjkScript(of: foldedCp)
+            if rawScript != .none {
                 // ── 进入 CJK 区间 ──────────────────────────────────────────
                 if inWord {
                     let rc = emitWordToken(byteStart: wordStart, byteEnd: wordEnd, isPureASCII: wordIsPureASCII, pendingQueryTail: &pendingQueryTail, pText: pText, callback: callback, context: context)
                     guard rc == SQLITE_OK else { return rc }
                     inWord = false
                 }
+                // 长音符 U+30FC (ー) 继承前导平假名脚本（如 らーめん），其余按 katakana 处理
+                let script: CJKScript = (foldedCp == 0x30FC && inCJK && currentScript == .hiragana) ? .hiragana : rawScript
+                if options.splitCJKScripts && inCJK && script != currentScript {
+                    let rc = flushCJK(
+                        cjkCount: &cjkCount,
+                        inCJK: &inCJK,
+                        pendingQueryTail: &pendingQueryTail,
+                        cjk0: cjk0,
+                        cjk1: cjk1,
+                        cp0: cp0,
+                        cp1: cp1,
+                        orig0: orig0,
+                        orig1: orig1,
+                        segEnd: bytePos,
+                        pText: pText,
+                        isQuery: isQuery,
+                        callback: callback,
+                        context: context
+                    )
+                    guard rc == SQLITE_OK else { return rc }
+                }
                 if !inCJK {
                     inCJK = true
                     cjkCount = 0
+                    currentScript = script
                 }
 
                 // 流式喂入滑动窗口
@@ -405,6 +430,21 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
                         if originalCp > 127 {
                             wordIsPureASCII = false
                         }
+                    }
+                } else if inWord && (foldedCp == 0x27 || foldedCp == 0x2019),
+                          bytePos + consumed < bytes.count,
+                          let (nextCp, _, _) = TokenNormalizer.decodeFoldedCodepoint(
+                              bytes,
+                              at: bytePos + consumed,
+                              widthFolding: options.widthFolding,
+                              variantFolding: false
+                          ),
+                          CJKUnicode.cjkScript(of: nextCp) == .none,
+                          CJKUnicode.isWordCodepoint(nextCp) {
+                    // 词内撇号（如 don't / l'école）：两侧均为非 CJK 词字符时保持连接
+                    wordEnd = bytePos + consumed
+                    if originalCp > 127 {
+                        wordIsPureASCII = false
                     }
                 } else {
                     // 遇到空格/标点分隔符
@@ -489,11 +529,14 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
         if isPureASCII {
             // 路径 2：纯 ASCII（已确定 caseFolding == true），直接扫描 pText 字节
             var hasUpper = false
-            for i in byteStart..<byteEnd {
-                if UInt8(bitPattern: pText[i]) >= 0x41 && UInt8(bitPattern: pText[i]) <= 0x5A {
+            var idx = byteStart
+            while idx < byteEnd {
+                let b = UInt8(bitPattern: pText[idx])
+                if b >= 0x41 && b <= 0x5A {
                     hasUpper = true
                     break
                 }
+                idx += 1
             }
 
             // 步骤 ①：全小写 → 直传 pText 子指针，零分配、零拷贝
@@ -515,9 +558,11 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
 
             // 步骤 ②：含大写 → withUnsafeTemporaryAllocation（小容量优先栈分配，无 heap 分配）
             return withUnsafeTemporaryAllocation(of: CChar.self, capacity: wordLen) { buf in
-                for i in 0..<wordLen {
+                var i = 0
+                while i < wordLen {
                     let b = UInt8(bitPattern: pText[byteStart + i])
                     buf[i] = CChar(bitPattern: (b >= 0x41 && b <= 0x5A) ? b | 0x20 : b)
+                    i += 1
                 }
                 if let stopwordSet, stopwordSet.contains(buf.baseAddress!, count: wordLen) {
                     return SQLITE_OK
@@ -558,107 +603,6 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
                     CInt(byteEnd)
                 )
             }
-        }
-    }
-
-    // MARK: 底层：零拷贝 / 栈上临时发射
-
-    /// 将 `pText[byteStart..<byteEnd]` 直接作为 token 传给 FTS5 回调。
-    ///
-    /// **零拷贝，零分配**：直接传 pText 的子指针。
-    @inline(__always)
-    private func emitRaw(
-        pText: UnsafePointer<CChar>,
-        byteStart: Int,
-        byteEnd: Int,
-        flags: CInt,
-        callback: @escaping FTS5TokenCallback,
-        context: UnsafeMutableRawPointer?
-    ) -> CInt {
-        return callback(
-            context,
-            flags,
-            pText.advanced(by: byteStart),
-            CInt(byteEnd - byteStart),
-            CInt(byteStart),
-            CInt(byteEnd)
-        )
-    }
-
-    /// 在栈上将两个 CJK 码点编码为 UTF-8 后传递给回调（零堆分配）
-    @inline(__always)
-    private func withEncodedBigramUTF8<R>(
-        cp0: UInt32,
-        cp1: UInt32,
-        _ body: (UnsafePointer<UInt8>, Int) -> R
-    ) -> R {
-        var buf = (UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0), UInt8(0))
-        return withUnsafeMutablePointer(to: &buf) { ptr in
-            let rawPtr = UnsafeMutableRawPointer(ptr).assumingMemoryBound(to: UInt8.self)
-            let len0 = encodeUTF8(cp0, into: rawPtr)
-            let len1 = encodeUTF8(cp1, into: rawPtr.advanced(by: len0))
-            return body(UnsafePointer(rawPtr), len0 + len1)
-        }
-    }
-
-    /// 将两个折叠后的 CJK 码点在栈上编码为 UTF-8 并发射（零堆分配）
-    @inline(__always)
-    private func emitFoldedBigram(
-        cp0: UInt32,
-        cp1: UInt32,
-        byteStart: Int,
-        byteEnd: Int,
-        callback: FTS5TokenCallback,
-        context: UnsafeMutableRawPointer?
-    ) -> CInt {
-        return withEncodedBigramUTF8(cp0: cp0, cp1: cp1) { utf8Ptr, totalLen in
-            utf8Ptr.withMemoryRebound(to: CChar.self, capacity: totalLen) { cStr in
-                callback(context, 0, cStr, CInt(totalLen), CInt(byteStart), CInt(byteEnd))
-            }
-        }
-    }
-
-    /// 将单个折叠后的 CJK 码点在栈上编码为 UTF-8 并发射（零堆分配）
-    @inline(__always)
-    private func emitFoldedUnigram(
-        cp: UInt32,
-        flags: CInt,
-        byteStart: Int,
-        byteEnd: Int,
-        callback: FTS5TokenCallback,
-        context: UnsafeMutableRawPointer?
-    ) -> CInt {
-        var buf = (UInt8(0), UInt8(0), UInt8(0), UInt8(0))
-        return withUnsafeMutablePointer(to: &buf) { ptr in
-            let rawPtr = UnsafeMutableRawPointer(ptr).assumingMemoryBound(to: UInt8.self)
-            let totalLen = encodeUTF8(cp, into: rawPtr)
-            return UnsafePointer(rawPtr).withMemoryRebound(to: CChar.self, capacity: totalLen) { cStr in
-                callback(context, flags, cStr, CInt(totalLen), CInt(byteStart), CInt(byteEnd))
-            }
-        }
-    }
-
-    /// 在栈上直接将码点编码为 UTF-8
-    @inline(__always)
-    private func encodeUTF8(_ v: UInt32, into buffer: UnsafeMutablePointer<UInt8>) -> Int {
-        if v <= 0x7F {
-            buffer[0] = UInt8(v)
-            return 1
-        } else if v <= 0x7FF {
-            buffer[0] = UInt8(0xC0 | (v >> 6))
-            buffer[1] = UInt8(0x80 | (v & 0x3F))
-            return 2
-        } else if v <= 0xFFFF {
-            buffer[0] = UInt8(0xE0 | (v >> 12))
-            buffer[1] = UInt8(0x80 | ((v >> 6) & 0x3F))
-            buffer[2] = UInt8(0x80 | (v & 0x3F))
-            return 3
-        } else {
-            buffer[0] = UInt8(0xF0 | (v >> 18))
-            buffer[1] = UInt8(0x80 | ((v >> 12) & 0x3F))
-            buffer[2] = UInt8(0x80 | ((v >> 6) & 0x3F))
-            buffer[3] = UInt8(0x80 | (v & 0x3F))
-            return 4
         }
     }
 
@@ -730,36 +674,6 @@ public final class CJKTokenizer: FTS5CustomTokenizer {
             flags: FTS5_TOKEN_COLOCATED,
             pText: pText, callback: callback, context: context
         )
-    }
-
-    @inline(__always)
-    private func emitCJKBigram(
-        cp0: UInt32, cp1: UInt32,
-        orig0: UInt32, orig1: UInt32,
-        byteStart: Int, byteEnd: Int,
-        pText: UnsafePointer<CChar>,
-        callback: FTS5TokenCallback,
-        context: UnsafeMutableRawPointer?
-    ) -> CInt {
-        if orig0 != cp0 || orig1 != cp1 {
-            return emitFoldedBigram(cp0: cp0, cp1: cp1, byteStart: byteStart, byteEnd: byteEnd, callback: callback, context: context)
-        }
-        return callback(context, 0, pText.advanced(by: byteStart), CInt(byteEnd - byteStart), CInt(byteStart), CInt(byteEnd))
-    }
-
-    @inline(__always)
-    private func emitCJKUnigram(
-        cp: UInt32, orig: UInt32,
-        byteStart: Int, byteEnd: Int,
-        flags: CInt,
-        pText: UnsafePointer<CChar>,
-        callback: FTS5TokenCallback,
-        context: UnsafeMutableRawPointer?
-    ) -> CInt {
-        if orig != cp {
-            return emitFoldedUnigram(cp: cp, flags: flags, byteStart: byteStart, byteEnd: byteEnd, callback: callback, context: context)
-        }
-        return callback(context, flags, pText.advanced(by: byteStart), CInt(byteEnd - byteStart), CInt(byteStart), CInt(byteEnd))
     }
 
     // MARK: - 停用词过滤辅助方法
