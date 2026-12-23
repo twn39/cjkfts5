@@ -1,45 +1,67 @@
-# cjkfts5 — 通用 CJK FTS5 分词库
+<div align="center">
 
-[![Swift](https://img.shields.io/badge/Swift-6.1+-orange)](https://swift.org)
-[![GRDB](https://img.shields.io/badge/GRDB-7.10+-blue)](https://github.com/groue/GRDB.swift)
-[![Platform](https://img.shields.io/badge/Platform-iOS%2016%2B%20%7C%20macOS%2013%2B-blue)](https://developer.apple.com)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+# cjkfts5
+
+**面向 GRDB 与 Swift 6 的零拷贝、零堆分配通用 CJK SQLite FTS5 分词库**
+
+支持中文（简/繁）、日文（汉字/假名）、韩文（谚文）及多语言混合检索，原生适配 Apple 平台 NFD/NFC 规范等价。
+
+[![Swift](https://img.shields.io/badge/Swift-6.1+-F05138?style=flat-square)](https://swift.org)
+[![GRDB](https://img.shields.io/badge/GRDB-7.10+-2563EB?style=flat-square)](https://github.com/groue/GRDB.swift)
+[![Platform](https://img.shields.io/badge/Platform-iOS%2016%2B%20%7C%20macOS%2013%2B-0F172A?style=flat-square)](https://developer.apple.com)
+[![Coverage](https://img.shields.io/badge/Coverage-97%25+-16A34A?style=flat-square)](scripts/coverage.sh)
+[![License](https://img.shields.io/badge/License-MIT-475569?style=flat-square)](LICENSE)
 [![CI](https://github.com/twn39/cjkfts5/actions/workflows/ci.yml/badge.svg)](https://github.com/twn39/cjkfts5/actions/workflows/ci.yml)
 
-基于 **Bigram + Unigram 混合策略** 的通用 CJK（中文/日文/韩文）FTS5 分词器，专为 [GRDB](https://github.com/groue/GRDB.swift) 设计。
+<p>
+  <a href="https://bitsbyteslab.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/by-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/by-light.svg" />
+      <img alt="Built by bitsbyteslab" src="https://bitsbyteslab.com/badges/by-dark.svg" height="28" />
+    </picture>
+  </a>
+  &nbsp;
+  <a href="https://apps.apple.com/app/id6802915035">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/espresso-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/espresso-light.svg" />
+      <img alt="Download Espresso for iOS on the App Store" src="https://bitsbyteslab.com/badges/espresso-dark.svg" height="28" />
+    </picture>
+  </a>
+  &nbsp;
+  <a href="https://apps.apple.com/app/id6849510458">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/photocleaner-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/photocleaner-light.svg" />
+      <img alt="Download PhotoCleaner for iOS on the App Store" src="https://bitsbyteslab.com/badges/photocleaner-dark.svg" height="28" />
+    </picture>
+  </a>
+</p>
 
-## 特性
+[核心能力](#核心能力) · [快速开始](#快速开始) · [配置与 Profile](#配置与-profile) · [分词策略](#分词策略) · [性能与覆盖率](#性能与覆盖率) · [技术文档](#技术文档)
 
-- 🚀 **零依赖** — 纯 Swift 实现，无 C++ / 词典文件
-- ⚡️ **零初始化延迟** — 无状态设计，实例化即用
-- 🌏 **真正通用的 CJK 覆盖** — 中文（简/繁，含扩展 A-I、扩展 H）、日文（汉字/假名/SMP 补充假名块）、韩文（谚文）
-- ✅ **完美 Token 对称性** — 索引和查询使用完全相同的分词逻辑
-- 🔍 **正确的短语匹配** — bigram 按序列位置发出，`matchingPhrase` 语义正确
-- 🔒 **线程安全** — 无共享可变状态，并发调用无需加锁
-- 🔧 **停用词过滤 (Stopwords)** — 100% 零堆分配的高性能过滤，支持位置自适应晋升机制，防止 Phrase 搜索位置错位
-- ⚙️ **可配置** — 支持 `no_unigram`、`no_case_fold`、`no_width_fold`、`no_diacritic_fold` 等选项
+</div>
 
-## 算法
+---
 
-对 CJK 字符段采用 Bigram（主）+ Unigram（co-located）混合策略：
+## 核心能力
 
-```
-文档："清华大学"
-发出：
-  pos 0 → bigram "清华"（主），unigram "清"（co-located）
-  pos 1 → bigram "华大"（主），unigram "华"（co-located）
-  pos 2 → bigram "大学"（主），unigram "大"（co-located）
-  pos 3 → unigram "学"（独立位置）
+| 维度 | 说明 |
+| :--- | :--- |
+| **零依赖与零堆分配** | 纯 Swift 实现，无 C++ 与外部词典；热路径直接流式扫描 UTF-8 原始缓冲区，0 ms 初始化延迟、0 次堆分配。 |
+| **全量 CJK Unicode 覆盖** | 覆盖中文（简/繁、扩展 A–I、叠字符 `々`）、日文（汉字/平假名/片假名/SMP 补充块）及韩文（音节与 Jamo 扩展 A/B）。 |
+| **Apple 平台 NFD → NFC 合成** | 零分配前瞻合成日文组合浊音（`U+3099`/`U+309A`）与韩文 NFD Jamo，彻底消除 macOS APFS / Finder 文本的静默漏召回。 |
+| **脚本边界感知切分** | 可选开启 `splitCJKScripts`（`.recommended` 默认启用），在汉字 / 平假名 / 片假名 / 韩文切换处断开 bigram，消除跨脚本噪音并减小索引体积。 |
+| **静态 1-to-1 繁简折叠** | 可选开启 `variantFolding`，内置 2,833 对编译期严格幂等 BMP 繁→简查表（约 11 KB），不依赖系统 ICU，跨 OS 版本 100% 确定性。 |
+| **精确短语与停用词对齐** | Bigram + 同位 Unigram 混合发射；单码点 O(1) + 多字节二分停用词过滤，支持停用词晋升、延迟尾字对齐及英文词内撇号（如 `don't`、`it's`）。 |
+| **并发安全** | 无共享可变状态，天然满足 Swift 6 严格并发，可被 SQLite / GRDB `DatabasePool` 多线程并发调用而无需加锁。 |
 
-搜索 "清"       → ✅ 命中（unigram @pos0）
-搜索 "清华"     → ✅ 命中（bigram @pos0）
-搜索 "清华大学" → ✅ phrase："清华"@0 "华大"@1 "大学"@2 连续
-搜索 "北京大学" → ❌ 正确地不命中（"京大" bigram 不存在于此文档）
-```
+---
 
-## 安装
+## 快速开始
 
-### Swift Package Manager
+### 安装（Swift Package Manager）
 
 在 `Package.swift` 中添加依赖：
 
@@ -57,215 +79,233 @@ targets: [
 ]
 ```
 
-或通过 **Xcode → File → Add Package Dependencies** 搜索：
+或在 Xcode 中选择 **File → Add Package Dependencies** 并输入 `https://github.com/twn39/cjkfts5.git`。
 
-```
-https://github.com/twn39/cjkfts5.git
-```
-
-## 快速开始
-
-### 1. 注册分词器
+### 三步接入 GRDB
 
 ```swift
 import GRDB
 import cjkfts5
 
+// 1. 注册分词器
 var config = Configuration()
-config.addCJKTokenizer()                  // 一行完成注册
+config.addCJKTokenizer()
 let dbQueue = try DatabaseQueue(path: dbPath, configuration: config)
-```
 
-### 2. 建立 FTS5 虚拟表
-
-```swift
+// 2. 创建 FTS5 虚拟表（推荐开箱配置：全折叠 + 脚本边界切分 + 中英文停用词）
 try dbQueue.write { db in
     try db.create(virtualTable: "documents", using: FTS5()) { t in
-        // 推荐：全折叠 + 中英文常用停用词（裸 .cjk() 默认不过滤停用词）
         t.tokenizer = .cjk(options: .recommended)
         t.column("title")
         t.column("body")
     }
 }
+
+// 3. 写入与查询（无需手工预处理）
+try dbQueue.write { db in
+    try db.execute(
+        sql: "INSERT INTO documents(title, body) VALUES (?, ?)",
+        arguments: ["清华大学", "中国顶尖学府之一"]
+    )
+}
+
+try dbQueue.read { db in
+    // 精确短语匹配
+    let phrase = FTS5Pattern(matchingPhrase: "清华大学")
+    let exactMatches = try Document.matching(phrase).fetchAll(db)
+
+    // 任意词匹配
+    let any = FTS5Pattern(matchingAnyTokenIn: "清华 北京")
+    let relatedMatches = try Document.matching(any).fetchAll(db)
+}
 ```
 
-### 3. 索引与搜索
+---
+
+## 配置与 Profile
+
+> **向后兼容约定：** 裸 `.cjk()` / `CJKTokenizerOptions()` 开启全折叠（大小写 / 宽度 / 变音符），默认**不开启**停用词、脚本切分与繁简折叠，保证存量 FTS5 索引平滑升级。新项目建议直接使用 `.recommended`。
+
+### 命名 Profile 速览
+
+| Profile | 适用场景 | `emitUnigrams` | 基础折叠 | `splitCJKScripts` | `variantFolding` | 停用词 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Default** (`.cjk()`) | 最大召回 / 存量索引兼容 | `true` | 全开 | `false` | `false` | 无 |
+| **Recommended** (`.recommended`) | 中日韩英混合全文检索 | `true` | 全开 | `true` | `false` | `cjkCommon` |
+| **Minimal Index** (`.minimalIndex`) | 压缩索引体积（无单字搜） | `false` | 全开 | `false` | `false` | 无 |
+| **Strict Match** (`.strictMatch`) | 精确字形匹配（保留 NFC） | `true` | 全关 | `false` | `false` | 无 |
+
+### 常用配置示例
 
 ```swift
-// 插入（无需任何预处理）
-try db.execute(sql: "INSERT INTO documents(title, body) VALUES (?, ?)",
-               arguments: ["清华大学", "中国顶尖学府之一"])
-
-// 精确短语搜索
-let phrasePattern = FTS5Pattern(matchingPhrase: "清华大学")
-let docs = try Document.matching(phrasePattern).fetchAll(db)
-
-// 任意词搜索
-let anyPattern = FTS5Pattern(matchingAnyTokenIn: "清华 北京")
-let docs2 = try Document.matching(anyPattern).fetchAll(db)
-```
-
-## 配置选项
-
-> **默认行为：** `.cjk()` / `CJKTokenizerOptions()` 开启全折叠（大小写 / 宽度 / 变音符），**不会**启用停用词。  
-> 需要中英文常用停用词时请使用 `.recommended` 或 `StopwordPresets`。
-
-```swift
-// 默认：全折叠，无停用词
-t.tokenizer = .cjk()
-
-// 推荐：全折叠 + 中英文常用停用词
+// 开箱推荐配置
 t.tokenizer = .cjk(options: .recommended)
 
-// 命名 profile（契约见 docs/TOKENIZATION_PROFILE.md）
-t.tokenizer = .cjk(options: .minimalIndex)  // 关 unigram，索引更小
-t.tokenizer = .cjk(options: .strictMatch)   // 关全部折叠，严格匹配
+// 脚本边界切分 + 1-to-1 繁简互通（如 "臺灣" ↔ "台湾"）
+t.tokenizer = .cjk(splitCJKScripts: true, variantFolding: true)
 
-// 完整 options 对象（扩展新开关时优先走此入口）
-var opts = CJKTokenizerOptions()
+// 基于预设按需微调
+var opts = CJKTokenizerOptions.recommended
+opts.variantFolding = true
 opts.emitUnigrams = false
-opts.stopwords = StopwordPresets.chinese
 t.tokenizer = .cjk(options: opts)
 
-// 便捷参数：自定义停用词
+// 自定义停用词（支持预设 StopwordPresets.english / .chinese / .cjkCommon）
 t.tokenizer = .cjk(stopwords: ["的", "关于", "the"])
 
-// 关闭单字 unigram（减小约 30% 索引体积，但单字查询失效）
-t.tokenizer = .cjk(emitUnigrams: false)
-
-// 关闭大小写折叠（大小写敏感搜索）
-t.tokenizer = .cjk(caseFolding: false)
-
-// 关闭宽度折叠（全半角隔离）
-t.tokenizer = .cjk(widthFolding: false)
-
-// 调试分词结果
+// 调试分词输出
 let tokenizer = try db.makeTokenizer(.cjk())
 let tokens = try tokenizer.tokenize(document: "清华大学 Hello")
-// → [("清华", []), ("华大", []), ("大学", []), ("学", []), ("hello", [])]
+// → [("清华", []), ("清", [.colocated]), ("华大", []), ("华", [.colocated]), ("大学", []), ("大", [.colocated]), ("学", []), ("hello", [])]
 ```
 
-### 停用词预设
+---
 
-| API | 含义 |
-|---|---|
-| `StopwordPresets.english` | 英文常用停用词 |
-| `StopwordPresets.chinese` | 中文常用停用词 |
-| `StopwordPresets.cjkCommon` | 中英文并集 |
-| `CJKTokenizerOptions.recommended` | 默认折叠 + `cjkCommon` |
+## 分词策略
 
-兼容别名：`CJKTokenizerOptions.englishStopwords` / `.chineseStopwords` 仍可用。
+对连续 CJK 字符段采用 **Overlapping Bigram（主 token）+ Colocated Unigram（同位词）** 策略，与 Apache Lucene `CJKBigramFilter`、Elasticsearch / Solr `CJKAnalyzer` 的工业界标准对齐：
 
-## 覆盖的 Unicode 范围
+```text
+文档："清华大学"
+  pos 0 → "清华" (主)  +  "清" (colocated)
+  pos 1 → "华大" (主)  +  "华" (colocated)
+  pos 2 → "大学" (主)  +  "大" (colocated)
+  pos 3 → "学"   (主)
 
-| 范围 | 描述 |
-|---|---|
-| U+4E00–U+9FFF | CJK 统一汉字（中文/日文汉字，最常用）|
-| U+3400–U+4DBF | CJK 统一汉字扩展 A |
-| U+20000–U+2EE5F | CJK 统一汉字扩展 B–I（含扩展 C, D, E, F, I 生僻字，Unicode 15.1）|
-| U+30000–U+323AF | CJK 统一汉字扩展 G–H（含扩展 H，Unicode 15.0）|
-| U+F900–U+FAFF | CJK 兼容汉字 |
-| U+3040–U+30FF | 平假名 Hiragana / 片假名 Katakana |
-| U+31F0–U+31FF | 片假名拼音扩展（爱努语） |
-| U+1B000–U+1B16F | SMP 假名补充块（Katakana Supplement / Kana Ext-A / Small Kana）|
-| U+1AFF0–U+1AFFF | Kana Extended-B（台湾假名）|
-| U+AC00–U+D7AF | 韩文音节 Hangul Syllables |
-| U+1100–U+11FF / U+3130–U+318F | 韩文 Jamo / 韩文兼容 Jamo |
+查询 "清"       → 命中（unigram @ pos 0）
+查询 "清华"     → 命中（bigram  @ pos 0）
+查询 "清华大学" → 命中（phrase："清华"@0 "华大"@1 "大学"@2 严格连续）
+查询 "北京大学" → 不命中（索引中不存在 "京大"）
+```
 
-## 性能
+开启 `splitCJKScripts: true` 后，日文 `"東京の天気"` 将在脚本边界切分，避免生成 `"京の"`、`"の天"` 等跨脚本垃圾 bigram，同时通过延迟尾字位置对齐完整保留 `"東京の天気"` 短语命中能力。
 
-### 1. 架构特性对比
-| 指标 | CJKTokenizer | jieba Tokenizer | SQLite Trigram |
-|---|---|---|---|
-| 初始化延迟 | **0 ms** | 100-300 ms | 0 ms |
-| 包体积增量 | **0 MB** | 5.5 MB | 0 MB |
-| 索引复杂度 | **O(n)** | O(n·dict) | O(n) |
-| 最小可命中查询长度 | **1 字** | 取决于分词 | **3 字** |
-| 线程安全 | **天然** | 需 mutex | 天然 |
-| 内存热路径分配数 | **0 次 (100% 零堆分配)** | 频繁 malloc | 0 次 |
+<details>
+<summary>查看覆盖的完整 Unicode 范围</summary>
 
-### 2. 吞吐性能基准测试 (Release 模式)
+<br />
 
-权威数字以 [benchmark_results.md](benchmark_results.md) 为准（由测试运行时生成，含平台与语料元数据）。
+| Unicode 范围 | 脚本分类 | 描述 |
+| :--- | :--- | :--- |
+| `U+4E00–U+9FFF` | Han | CJK 统一汉字（中/日常用汉字） |
+| `U+3400–U+4DBF` | Han | CJK 统一汉字扩展 A |
+| `U+20000–U+2EE5F` | Han | CJK 统一汉字扩展 B–I（Unicode 15.1） |
+| `U+30000–U+323AF` | Han | CJK 统一汉字扩展 G–H（Unicode 15.0） |
+| `U+F900–U+FAFF` / `U+3005` | Han | CJK 兼容汉字与汉字叠字符 `々` |
+| `U+3040–U+309F` | Hiragana | 平假名 |
+| `U+30A0–U+30FF` / `U+31F0–U+31FF` | Katakana | 片假名与爱努语片假名扩展（长音符 `ー` 自适应前导假名） |
+| `U+1AFF0–U+1B16F` | Kana (SMP) | Kana Extended-B / Katakana Supplement / Kana Ext-A / Small Kana |
+| `U+AC00–U+D7AF` | Hangul | 韩文音节（含流式 NFD Jamo 合成） |
+| `U+1100–U+11FF` / `U+3130–U+318F` / `U+A960–U+A97F` / `U+D7B0–U+D7FF` | Hangul | 韩文 Jamo、兼容 Jamo 及扩展 A/B |
 
-**复现（请在 package 根目录、Release 配置下运行）：**
+</details>
+
+---
+
+## 性能与覆盖率
+
+### 架构特性对比
+
+| 指标 | `cjkfts5` | 词典分词器（如 jieba） | SQLite 内置 `trigram` |
+| :--- | :--- | :--- | :--- |
+| 初始化延迟 | **0 ms** | 100–300 ms | 0 ms |
+| 额外包体积 | **~11 KB**（静态繁简表） | 5–15 MB | 0 KB |
+| 时间复杂度 | **O(n)** | O(n · dict) | O(n) |
+| 最小可命中查询长度 | **1 字** | 依赖词典边界 | **3 字**（短词退化为全表扫描） |
+| 热路径堆分配 | **0 次**（malloc_logger 验证） | 频繁分配 | 0 次 |
+| 跨 OS 版本确定性 | **100% 确定** | 依赖词典版本 | 100% 确定 |
+
+### 复现基准与代码覆盖率
+
+权威吞吐数据记录于 [benchmark_results.md](benchmark_results.md)（约 5,000 条中英混合文档 / 3.2 MB 语料），可在 Release 模式下本地复现：
 
 ```bash
+# Release 吞吐基准测试（输出至 ./benchmark_results.md）
 swift test -c release --filter TokenizerBenchmarkTests
-# 报告写入 ./benchmark_results.md
+
+# 运行全套测试并校验代码覆盖率（当前行覆盖率 97.15% / 函数覆盖率 98.84%）
+./scripts/coverage.sh --check-threshold 90
+./scripts/coverage.sh --html   # 生成 HTML 报告至 coverage/html/index.html
 ```
 
-语料：约 5000 条中英混合文档（约 3.2 MB）。不同机器数字会波动；对比配置时请看**同一次运行**内的相对关系。
-
-| 配置 | 关注点 |
-| :--- | :--- |
-| CJK (Default) | 全折叠、无停用词基线 |
-| CJK (No Unigrams) | 索引更小 / 通常更快 |
-| CJK (With Stopwords) | `cjkCommon`；单码点 O(1) + CJK bigram 短路优化 |
-| CJK (No Folding) | 关闭全部折叠 |
-| SQLite unicode61 / trigram | 内置对照（无 CJK bigram 语义） |
-
-## 代码覆盖率 (Code Coverage)
-
-项目提供了便利脚本以在本地测量单元测试的覆盖率：
-
-```bash
-# 运行单元测试并输出终端覆盖率报告
-./scripts/coverage.sh
-
-# 生成 HTML 可视化覆盖率报告（生成在 coverage/html/index.html）
-./scripts/coverage.sh --html
-
-# 导出 LCOV 格式报告（导出到 coverage/lcov.info）
-./scripts/coverage.sh --lcov
-
-# 使用已有测试数据生成报告（跳过重复运行测试）
-./scripts/coverage.sh --skip-test
-```
-
-目前项目核心源码已实现 **93%+ 行覆盖率** 与 **95%+ 函数覆盖率**。每次 CI 流程也会自动生成并记录最新的覆盖率统计。
-
-
-## 与工业界标准对齐
-
-本库采用与以下系统相同的 CJK 处理策略：
-
-- **Elasticsearch CJKAnalyzer**
-- **Apache Lucene CJKBigramFilter**
-- **Apache Solr CJKAnalyzer**
-
-## 文件结构
-
-```
-cjkfts5/
-├── cjkfts5/
-│   ├── CJKTokenizer.swift           # 核心分词器（FTS5CustomTokenizer）
-│   ├── CJKTokenizerOptions.swift    # 配置 / 命名 profile / FTS5 args
-│   ├── TokenNormalizer.swift        # 折叠规范化单一事实来源
-│   ├── CJKUnicodeHelper.swift       # Unicode 范围判断 & 字节工具
-│   ├── StopwordSet.swift            # 单码点 O(1) + 多字节二分
-│   ├── StopwordPresets.swift        # en / zh / cjkCommon
-│   └── CJKIntegration.swift         # .cjk()、addCJKTokenizer()
-├── cjkfts5Tests/
-│   ├── CJKTokenizerTests.swift      # CJKTestBase fixture + 核心搜索
-│   ├── CJKTokenGoldenTests.swift    # token / options / 晋升金标
-│   ├── CJKPerformanceTests.swift    # 并发、零分配、吞吐基准
-│   └── …                            # 折叠 / 停用词 / Unicode 等
-├── benchmark_results.md             # Release 基准输出（可复现）
-├── .github/workflows/ci.yml
-└── docs/
-    ├── FTS5_TOKENIZER_DESIGN.md
-    ├── TOKENIZATION_PROFILE.md
-    └── GRDB_COMPATIBILITY.md
-```
+---
 
 ## 技术文档
 
-- 📄 [FTS5 分词器设计分析](docs/FTS5_TOKENIZER_DESIGN.md) — 零拷贝架构、query/document 语义、假阳性根因、停用词晋升
-- 📄 [Tokenization Profile 契约](docs/TOKENIZATION_PROFILE.md) — 命名 profile、FTS5 argument wire format、重索引规则
-- 📄 [GRDB 7.x 兼容性说明](docs/GRDB_COMPATIBILITY.md) — 集成 API、GRDB 陷阱、升级检查清单
-- 📊 [性能基准报告](benchmark_results.md) — Release 复现结果
+| 文档 | 内容 |
+| :--- | :--- |
+| [FTS5 分词器设计分析](docs/FTS5_TOKENIZER_DESIGN.md) | 零拷贝架构、Document/Query 对称语义、假阳性根因与停用词晋升 |
+| [Tokenization Profile 契约](docs/TOKENIZATION_PROFILE.md) | 命名 Profile、FTS5 argument wire format 与重索引规则 |
+| [GRDB 7.x 兼容性说明](docs/GRDB_COMPATIBILITY.md) | GRDB 集成 API、常见陷阱与版本升级检查清单 |
+| [性能基准报告](benchmark_results.md) | Release 吞吐测试基线与多配置对照 |
+
+<details>
+<summary>查看仓库目录结构（9 个生产源文件严格单向 DAG）</summary>
+
+```text
+cjkfts5/
+├── cjkfts5/
+│   ├── CJKTokenizer.swift               # 核心流式分词状态机（FTS5CustomTokenizer）
+│   ├── CJKTokenizer+Emission.swift      # 零拷贝指针与栈上 UTF-8 编码发射扩展
+│   ├── CJKTokenizerOptions.swift        # 配置模型、命名 Profile 与 FTS5 参数编解码
+│   ├── TokenNormalizer.swift            # NFD→NFC / 宽度 / 繁简规范化单一事实来源
+│   ├── CJKUnicodeHelper.swift           # CJKScript 分类、RFC 3629 UTF-8 解码与 NFD 合成
+│   ├── CJKVariantTable.swift            # 静态 2,833 对严格幂等 BMP 繁→简查表
+│   ├── StopwordSet.swift                # 单码点 O(1) + 扁平字节二分查找容器
+│   ├── StopwordPresets.swift            # en / zh / cjkCommon 内置停用词表
+│   └── CJKIntegration.swift             # .cjk() 与 Configuration.addCJKTokenizer()
+├── cjkfts5Tests/
+│   ├── CJKTokenizerTests.swift          # CJKTestBase 夹具与核心检索验证
+│   ├── CJKTokenGoldenTests.swift        # Token 序列、Options 往返与停用词晋升金标
+│   ├── CJKModernSegmentationTests.swift # NFD / 脚本切分 / 繁简 / 撇号 / 微型 BM25 IR 基准
+│   ├── CJKPerformanceTests.swift        # 并发安全、零堆分配与吞吐基准
+│   └── …                                # 折叠 / 停用词 / Unicode 边界测试
+├── docs/                                # 架构设计、Profile 契约与 GRDB 兼容文档
+├── scripts/coverage.sh                  # 本地与 CI 覆盖率门禁脚本
+└── benchmark_results.md                 # Release 吞吐基准报告
+```
+
+</details>
+
+---
+
+## More by bitsbyteslab
+
+`cjkfts5` 由独立工程实验室 [bitsbyteslab](https://bitsbyteslab.com) 维护。如果你关注 Swift 6 与 Apple 平台原生端侧工程，也欢迎了解我们的 iOS 应用：
+
+- **[Espresso](https://apps.apple.com/app/id6802915035)** — 基于 Swift 6、Metal 3D LUT、Bayer RAW 与 CoreML Neural Engine 构建的真实色彩胶片相机
+- **[PhotoCleaner](https://apps.apple.com/app/id6849510458)** — 基于 Swift 6、SwiftUI、SwiftData、PhotoKit 与端侧 Vision 框架构建的隐私优先 iOS 相册清理工具
+
+<p>
+  <a href="https://apps.apple.com/app/id6802915035">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/espresso-card-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/espresso-card-light.svg" />
+      <img alt="Download Espresso for iOS on the App Store — by bitsbyteslab" src="https://bitsbyteslab.com/badges/espresso-card-dark.svg" width="420" />
+    </picture>
+  </a>
+  &nbsp;
+  <a href="https://apps.apple.com/app/id6849510458">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/photocleaner-card-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/photocleaner-card-light.svg" />
+      <img alt="Download PhotoCleaner for iOS on the App Store — by bitsbyteslab" src="https://bitsbyteslab.com/badges/photocleaner-card-dark.svg" width="420" />
+    </picture>
+  </a>
+</p>
+
+<p>
+  <a href="https://bitsbyteslab.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/card-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/card-light.svg" />
+      <img alt="bitsbyteslab — bitsbyteslab.com · Indie Dev & Open Source" src="https://bitsbyteslab.com/badges/card-dark.svg" width="420" />
+    </picture>
+  </a>
+</p>
+
+---
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 twn39
+[MIT](LICENSE) © 2026 [twn39](https://github.com/twn39) · [bitsbyteslab](https://bitsbyteslab.com)
