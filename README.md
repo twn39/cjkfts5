@@ -14,29 +14,9 @@
 [![CI](https://github.com/twn39/cjkfts5/actions/workflows/ci.yml/badge.svg)](https://github.com/twn39/cjkfts5/actions/workflows/ci.yml)
 
 <p>
-  <a href="https://bitsbyteslab.com">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/by-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/by-light.svg" />
-      <img alt="Built by bitsbyteslab" src="https://bitsbyteslab.com/badges/by-dark.svg" height="28" />
-    </picture>
-  </a>
-  &nbsp;
-  <a href="https://apps.apple.com/app/id6802915035">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/espresso-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/espresso-light.svg" />
-      <img alt="Download Espresso for iOS on the App Store" src="https://bitsbyteslab.com/badges/espresso-dark.svg" height="28" />
-    </picture>
-  </a>
-  &nbsp;
-  <a href="https://apps.apple.com/app/id6849510458">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/photocleaner-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/photocleaner-light.svg" />
-      <img alt="Download PhotoCleaner for iOS on the App Store" src="https://bitsbyteslab.com/badges/photocleaner-dark.svg" height="28" />
-    </picture>
-  </a>
+<a href="https://bitsbyteslab.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/by-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/by-light.svg" /><img alt="Built by bitsbyteslab" src="https://bitsbyteslab.com/badges/by-dark.svg" height="28" /></picture></a>
+<a href="https://apps.apple.com/app/id6802915035"><picture><source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/espresso-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/espresso-light.svg" /><img alt="Download Espresso for iOS on the App Store" src="https://bitsbyteslab.com/badges/espresso-dark.svg" height="28" /></picture></a>
+<a href="https://apps.apple.com/app/id6849510458"><picture><source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/photocleaner-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/photocleaner-light.svg" /><img alt="Download PhotoCleaner for iOS on the App Store" src="https://bitsbyteslab.com/badges/photocleaner-dark.svg" height="28" /></picture></a>
 </p>
 
 [核心能力](#核心能力) · [快速开始](#快速开始) · [配置与 Profile](#配置与-profile) · [分词策略](#分词策略) · [性能与覆盖率](#性能与覆盖率) · [技术文档](#技术文档)
@@ -271,37 +251,13 @@ cjkfts5/
 
 ## More by bitsbyteslab
 
-`cjkfts5` 由独立工程实验室 [bitsbyteslab](https://bitsbyteslab.com) 维护。如果你关注 Swift 6 与 Apple 平台原生端侧工程，也欢迎了解我们的 iOS 应用：
+`cjkfts5` 由 [bitsbyteslab](https://bitsbyteslab.com) 维护，以下是我们基于 Swift 6 与 Apple 平台原生端侧技术打造的两款 iOS 应用：
 
-- **[Espresso](https://apps.apple.com/app/id6802915035)** — 基于 Swift 6、Metal 3D LUT、Bayer RAW 与 CoreML Neural Engine 构建的真实色彩胶片相机
-- **[PhotoCleaner](https://apps.apple.com/app/id6849510458)** — 基于 Swift 6、SwiftUI、SwiftData、PhotoKit 与端侧 Vision 框架构建的隐私优先 iOS 相册清理工具
+- **[Espresso](https://apps.apple.com/app/id6802915035)** — 基于 Metal 3D LUT、Bayer RAW 与 CoreML Neural Engine 的真实色彩胶片相机
+- **[PhotoCleaner](https://apps.apple.com/app/id6849510458)** — 基于 SwiftUI、SwiftData、PhotoKit 与端侧 Vision 框架的隐私优先相册清理工具
 
-<p>
-  <a href="https://apps.apple.com/app/id6802915035">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/espresso-card-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/espresso-card-light.svg" />
-      <img alt="Download Espresso for iOS on the App Store — by bitsbyteslab" src="https://bitsbyteslab.com/badges/espresso-card-dark.svg" width="420" />
-    </picture>
-  </a>
-  &nbsp;
-  <a href="https://apps.apple.com/app/id6849510458">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/photocleaner-card-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/photocleaner-card-light.svg" />
-      <img alt="Download PhotoCleaner for iOS on the App Store — by bitsbyteslab" src="https://bitsbyteslab.com/badges/photocleaner-card-dark.svg" width="420" />
-    </picture>
-  </a>
-</p>
-
-<p>
-  <a href="https://bitsbyteslab.com">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/card-dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/card-light.svg" />
-      <img alt="bitsbyteslab — bitsbyteslab.com · Indie Dev & Open Source" src="https://bitsbyteslab.com/badges/card-dark.svg" width="420" />
-    </picture>
-  </a>
+<p align="center">
+<a href="https://apps.apple.com/app/id6802915035"><picture><source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/espresso-card-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/espresso-card-light.svg" /><img alt="Download Espresso for iOS on the App Store — by bitsbyteslab" src="https://bitsbyteslab.com/badges/espresso-card-dark.svg" width="400" /></picture></a>&#8195;<a href="https://apps.apple.com/app/id6849510458"><picture><source media="(prefers-color-scheme: dark)" srcset="https://bitsbyteslab.com/badges/photocleaner-card-dark.svg" /><source media="(prefers-color-scheme: light)" srcset="https://bitsbyteslab.com/badges/photocleaner-card-light.svg" /><img alt="Download PhotoCleaner for iOS on the App Store — by bitsbyteslab" src="https://bitsbyteslab.com/badges/photocleaner-card-dark.svg" width="400" /></picture></a>
 </p>
 
 ---
